@@ -102,12 +102,20 @@ def list_dataset_pitch_duration(root_dir):
 
     pitch_classes = [d.name for d in pitch_dirs]
 
-    # assume all pitches share the same duration folder names
-    sample_dur_root = pitch_dirs[0]
-    duration_dirs = sorted([d for d in sample_dur_root.iterdir() if d.is_dir()])
-    if not duration_dirs:
-        raise RuntimeError(f"No duration folders found inside {sample_dur_root}")
-    duration_classes = [d.name for d in duration_dirs]
+
+    # Find all duration classes across every pitch folder
+    duration_classes = set()
+
+    for pitch_dir in pitch_dirs:
+        for duration_dir in pitch_dir.iterdir():
+            if duration_dir.is_dir():
+                duration_classes.add(duration_dir.name)
+
+    duration_classes = sorted(duration_classes)
+
+    if not duration_classes:
+        raise RuntimeError("No duration folders found")
+
 
     paths = []
     pitch_labels = []
