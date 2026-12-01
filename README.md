@@ -1,3 +1,5 @@
+> **Agents and teammates: start with [ROADMAP.md](ROADMAP.md)** (current status, blockers, next steps).
+
 # Secundo-v-1.0
 
 Secundo is an Optical Music Recognition (OMR) system that converts images of sheet music into MusicXML, a standard format supported by notation software such as MuseScore and Finale. The goal is to remove manual transcription by allowing users to upload scanned or photographed sheet music and receive an editable digital score.

@@ -17,6 +17,14 @@ from omr_common import (IMG_SIZE, preprocess_bgr_to_tensor, build_single_note_mu
 from omr.api import create_app
 from omr.db import get_db
 
+# Local runs: pick up MONGODB_URI / ALLOWED_ORIGINS from a git-ignored .env (hosted envs set real variables).
+_env = Path(__file__).resolve().parent / ".env"
+if _env.exists():
+    for _line in _env.read_text(encoding="utf-8").splitlines():
+        if _line.strip() and not _line.lstrip().startswith("#") and "=" in _line:
+            _k, _v = _line.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.split(" #")[0].strip().strip('"').strip("'"))
+
 # --- Load model + labels once at startup ---
 
 MODEL_PATH = Path(os.environ.get("OMR_MODEL_PATH", "runs/seven_notes/best.keras"))
@@ -73,12 +81,18 @@ def recognize_single_note(img_bgr):
 
 
 def recognize(img_bgr):
-    """Trained line reader (CRNN) when its model is present; otherwise the original single-note model.
-    The geometry pipeline (omr.recognize) is available but only reads clean renders, so it is not the default."""
+    """Whole-line reading is the goal. Order:
+      1. trained CRNN (runs/crnn) when present: reads real photos/scans of a line
+      2. geometry line pipeline: finds the staff, reads clef from the line, classifies every symbol,
+         computes pitch from staff position + clef + key context (clean renders/scans)
+      3. original single-note model, only when the image is not a readable line (e.g. one cropped note)
+    """
     from omr import recognize as R
-    if R.crnn_available():
-        return R.recognize(img_bgr)
-    return recognize_single_note(img_bgr)
+    try:
+        return R.recognize(img_bgr)          # 1 if a CRNN is installed, else 2
+    except ValueError as exc:                # "No staff found" / "No notes or rests found"
+        print(f"line reader: {exc}; falling back to single-note model")
+        return recognize_single_note(img_bgr)
 
 
 # MONGODB_URI unset -> stateless (db is None). Set ALLOWED_ORIGINS for the deployed frontend URL.

@@ -18,7 +18,7 @@ jobs:
       - name: Secret scan (no Mongo URIs committed)
         run: "! git grep -nE 'mongodb(\\+srv)?://[^ ]*:[^ ]*@' -- . ':!PLAN.md' ':!TRAINING_RUNBOOK.md'"
       - name: Unit tests
-        run: pytest tests/unit -q
+        run: pytest tests/unit tests/system -q -rs
   docker:
     runs-on: ubuntu-latest
     steps:

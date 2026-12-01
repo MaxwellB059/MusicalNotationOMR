@@ -1,85 +1,106 @@
-# TRAINING_RUNBOOK (for a Claude Code agent on a GPU machine)
+# TRAINING_RUNBOOK: instructions for a Claude Code agent on the GPU machine
 
-Goal: train the Secundo models and report gate metrics. Read `PLAN.md` first (steps S4 symbol CNN, S6 marks detector). Work autonomously; stop and ask the human only under "Stop and ask".
+You are training Secundo's models on a teammate's GPU machine. The human set this machine up and will
+check in remotely. Work through the phases in order, autonomously. Stop and ask only for the items in
+"Stop and ask". Report results in the format in section 7.
 
-> Status: symbol-CNN training is **ready** (`omr/symbols.py`, `omr/train_symbols.py`, `configs/symbols.yaml`, `--smoke` verified on CPU). YOLO marks training, DeepScoresV2 conversion and `tools/export_onnx.py` runs are still `(pending)`: check `ls omr tools configs` before running a pending command.
+**What matters most:** Phase 3 (the CRNN line reader). It is the model that reads whole lines from real
+photos and scans; the app uses it automatically once `runs/crnn/best.onnx` + `vocab.json` exist. Everything
+else is secondary. Do Phase 3 fully before starting Phase 5.
 
-## 0. Preconditions
+Read `PLAN.md` for context (sections S4, S6, and "Real images"). Do not change application code
+(`omr_server.py`, `omr/api.py`, `src/`) unless a training script is broken; if you fix one, add a test.
+
+## 0. Repo
 ```bash
-git fetch && git checkout elijah/roadmap-plan && git pull
-nvidia-smi                      # must list a GPU; if not, stop and ask
-python --version                # 3.10 expected
-```
-Disk: need ~30 GB free (DeepScoresV2 dense + synthetic data). Check with `df -h`.
-
-## 1. Environments (two, never merged)
-```bash
-# A. symbol CNN (TensorFlow 2.15 / Keras 2.15; repo is pinned to this)
-python -m venv .venv-tf && source .venv-tf/bin/activate   # Windows: .venv-tf\Scripts\activate
-pip install -r requirements.txt music21 pytest              # (pending) requirements-train-tf.txt
-# NOTE: TF 2.15 has no native Windows GPU. On Windows use WSL2 or Linux, else it trains on CPU.
-
-# B. marks detector (PyTorch + Ultralytics)
-python -m venv .venv-yolo && source .venv-yolo/bin/activate
-pip install torch torchvision ultralytics onnx onnxruntime  # (pending) requirements-train-yolo.txt
-python -c "import torch; print(torch.cuda.is_available())"  # must print True
-```
-LilyPond is required for data generation: install it (`apt install lilypond` / choco / zip) and confirm `lilypond --version`.
-
-## 2. Smoke test everything first (CPU, ~2 min)  (pending)
-```bash
-pytest tests/unit -q
-python -m omr.synth --n 20 --seed 0 --out data/smoke
-python -m omr.train_symbols --config configs/symbols.yaml --smoke    # verified; prints GATE lines, expect FAIL at 2 epochs
-python -m omr.train_marks   --config configs/marks.yaml   --smoke    # (pending)
-```
-All must pass before spending GPU time.
-
-## 3. Data
-```bash
-python -m omr.symbols --pages 2500 --seed 1 --out data/symbols.npz   # symbol crops, split BY PAGE, deduped vs train (~1 h, LilyPond)
-python -m omr.synth --n 5000 --seed 1 --out data/synth      # full lines for end-to-end scoring
-python tools/fetch_deepscores_dense.py --out data/deepscores # then tools/deepscores_to_yolo.py ; check sizes before download
+git fetch origin && git checkout main && git pull --ff-only
+git checkout -b train/$(date +%Y-%m-%d)      # all your commits go here, never to main
 ```
 
-## 4. Train
+## 1. Machine checks (stop and ask if any fails)
 ```bash
-# .venv-tf
-python -m omr.train_symbols --config configs/symbols.yaml     # -> runs/symbols/best.keras + labels.json + metrics.json + confusion.csv; prints 3 GATE lines
-python tools/export_onnx.py --model runs/symbols/best.keras --out runs/symbols/best.onnx   # needs: pip install tf2onnx onnxruntime; checks parity
-# .venv-yolo
-python -m omr.train_marks --config configs/marks.yaml         # -> runs/marks/best.pt, best.onnx, metrics.json
+nvidia-smi                        # a GPU must be listed
+python3 --version                 # 3.10 or 3.11
+df -h .                           # need >= 30 GB free
 ```
-Training is resumable (`--resume`). Seeds are fixed in the configs.
+TensorFlow 2.15 has **no native Windows GPU support**. On Windows use WSL2 (Ubuntu) and run everything
+inside it; otherwise training silently runs on the CPU.
 
-
-## 4b. Real-image CRNN (the model that reads real photos/scans)  -- READY, smoke verified
-This is the main path to classifying real images: a CNN + BiLSTM + CTC model that reads a whole line and
-outputs tokens (clef, key, time, notes, rests, ties, barlines). It trains on Camera-PrIMuS (87,678 real
-incipits; clean print AND camera-distorted photos; ~66% usable after dropping tuplets, grace notes,
-fermatas and multirests).
+## 2. Environment
 ```bash
-# download once (2.4 GB; academic dataset, licence not stated on the page: fine for a course project, check before any public release)
+python3 -m venv ~/venvs/secundo-tf && source ~/venvs/secundo-tf/bin/activate
+pip install "tensorflow[and-cuda]==2.15.*" -r requirements-dev.txt tf2onnx onnxruntime pyyaml
+python -c "import tensorflow as tf; print(tf.config.list_physical_devices('GPU'))"   # must be non-empty
+sudo apt-get install -y lilypond   # only needed for Phase 5 (symbol data); `lilypond --version`
+python run_tests.py --fast         # must end SUMMARY: unit=PASS before any GPU time is spent
+```
+
+## 3. CRNN line reader (priority)
+Data: Camera-PrIMuS, 87,678 real incipits, each with a clean image and a camera-distorted photo, ~2.4 GB.
+Academic dataset; licence not stated on its site: fine for coursework, flag before any public release.
+```bash
 mkdir -p ~/datasets/camera_primus && cd ~/datasets
-curl -L -O https://grfia.dlsi.ua.es/primus/packages/CameraPrIMuS.tgz && tar -xzf CameraPrIMuS.tgz -C camera_primus
-cd <repo>
-python -m omr.train_crnn --config configs/crnn.yaml --smoke     # ~1 min CPU check
-python -m omr.train_crnn --config configs/crnn.yaml             # real run; prints 2 GATE lines
+curl -L -O https://grfia.dlsi.ua.es/primus/packages/CameraPrIMuS.tgz
+tar -xzf CameraPrIMuS.tgz -C camera_primus && ls camera_primus/Corpus | wc -l    # ~87k folders
+cd -   # back to the repo
+python -m omr.train_crnn --config configs/crnn.yaml --smoke     # ~1-2 min; must finish and write runs/crnn_smoke
+python -m omr.train_crnn --config configs/crnn.yaml             # real run (hours); --resume if interrupted
 ```
-Outputs `runs/crnn/best.keras`, `vocab.json`, `metrics.json` (token error rate and sequence accuracy on
-camera and clean images, plus clef/key/time accuracy). Gates: camera token error rate <= 0.15,
-camera whole-line accuracy >= 0.5. Commit `vocab.json`, `metrics.json` and the model if < 50 MB.
-Split is by piece (no incipit of a training piece appears in test).
+If `data_root` differs, edit `configs/crnn.yaml` (commit the change). The split is by piece (no piece in
+both train and test); do not change it.
 
-## 5. Evaluate against gates
+Outputs in `runs/crnn/`: `best.keras`, `vocab.json`, `metrics.json` (token error rate and whole-line
+accuracy on camera and clean images; clef/key/time accuracy). The trainer prints two GATE lines:
+- camera token error rate <= 0.15
+- camera whole-line accuracy >= 0.50
+
+Missed by more than 5 points: retune once (try epochs 60, batch_size 32, or lower learning rate), rerun,
+then report either way. Do not loop on tuning.
+
+## 4. Export, evaluate, wire in
 ```bash
-python -m omr.score --set synth_test --model runs/symbols      # prints gate table (PLAN.md S4)
-python -m omr.eval_marks --weights runs/marks/best.onnx        # per-class recall/mAP vs homr (0/10 dyn, 0/4 hairpin, 0/2 tie)
+python tools/export_onnx.py --model runs/crnn/best.keras --out runs/crnn/best.onnx   # checks parity
+python tools/eval_primus.py --n 200 --out benchmarks/primus_crnn.json                # app path (auto = CRNN)
+python tools/eval_primus.py --n 200 --pipeline geometry --out benchmarks/primus_geometry.json
+python run_tests.py                                                                   # full suite must pass
 ```
-Pass thresholds: symbol CNN >=98% per core class, >=95% under augmentation, junk-reject >=95%. Marks: pick YOLO only if recall >=0.8 on dynamics, hairpins and ties and it beats the classical fallback; otherwise report that and keep the fallback.
+`tools/export_onnx.py` was written for the symbol CNN and has **never been run on the CRNN** (variable
+width input). If it fails, fix it (dynamic width axis; opset 13+), keep the parity check, add a test.
+If ONNX cannot be made to work in 1 hour, ship `best.keras` instead (the app loads either) and say so.
 
-## 6. Return results
-Commit only small artifacts: `runs/*/labels.json`, `metrics.json`, confusion matrices, `best.keras` / `best.onnx` if < 50 MB (otherwise upload to the team Drive and put the link in `runs/README.md`). Push to a new branch `train/<date>`; never to `main`.
+Then check the app actually uses it:
+```bash
+python -c "from omr import recognize as R; print(R.crnn_available())"   # True
+```
+
+## 5. Secondary models (only after Phase 4 is committed)
+**Symbol CNN** (improves the geometry fallback):
+```bash
+python -m omr.symbols --pages 2500 --seed 1 --out data/symbols.npz   # ~1 h, LilyPond
+python -m omr.train_symbols --config configs/symbols.yaml            # gates: >=98% per class, >=95% perturbed, junk-reject >=95%
+```
+**Marks detector (YOLO)**: not built yet (`omr/train_marks.py`, DeepScoresV2 conversion are missing).
+Do not build it on this machine unless the human asks; report that it is pending.
+
+## 6. Commit back
+Commit to `train/<date>` and push it; open a PR to `main` titled `Trained models <date>`:
+- `runs/crnn/vocab.json`, `metrics.json`, `best.onnx` (if < 100 MB; else upload to the team Google Drive
+  and put the link in `runs/README.md`), plus `best.keras` if < 50 MB
+- `benchmarks/primus_crnn.json`, `benchmarks/primus_geometry.json`
+- any config or script fixes, with tests
+Never commit datasets, `.env`, credentials, or anything under `~/datasets`. Never push to `main`.
+
+## 7. Report (paste into the PR description and tell the human)
+```
+GPU: <name>, epochs run: <n>, wall time: <h>
+CRNN camera: token error <x>, line accuracy <y>  (gates 0.15 / 0.50: PASS/FAIL)
+CRNN clean:  token error <x>, line accuracy <y>
+App-path eval (200 incipits): note F1 camera <a> / clean <b>   vs geometry <c> / <d>
+ONNX: exported + parity OK | fell back to .keras (reason)
+Skipped / failed: ...
+```
 
 ## Stop and ask
-GPU missing or unused; disk < 30 GB; LilyPond cannot be installed; a gate is missed by > 5 points after one retune; any step needs credentials, paid services or a download > 20 GB.
+No GPU visible to TensorFlow; disk < 30 GB; a download > 20 GB or any paid service; any step needing
+credentials (Atlas, GitHub admin, Drive); a gate missed by > 5 points after one retune; test suite
+failing on `main` before you changed anything.

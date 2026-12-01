@@ -13,8 +13,8 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      {/* 👇 only change is the basename prop */}
-      <BrowserRouter basename="/Secundo-v-1.0">
+      {/* basename follows vite `base` (GitHub Pages: /MusicalNotationOMR/) */}
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Routes>
           <Route path="/" element={<Index />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
