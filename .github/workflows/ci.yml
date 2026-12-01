@@ -34,3 +34,11 @@ jobs:
           docker run -d --name api -p 8000:8000 secundo-api
           for i in $(seq 1 60); do curl -fs localhost:8000/health && exit 0; sleep 2; done
           docker logs api; exit 1
+      - name: Container reads a real line (catches missing production dependencies)
+        run: |
+          docker run --rm secundo-api python -c "
+          import numpy as np, cv2
+          from omr import assemble
+          assemble.default_classifier()
+          import omr_server
+          print('imports ok')"
