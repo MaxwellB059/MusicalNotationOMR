@@ -11,6 +11,18 @@ else is secondary. Do Phase 3 fully before starting Phase 5.
 Read `PLAN.md` for context (sections S4, S6, and "Real images"). Do not change application code
 (`omr_server.py`, `omr/api.py`, `src/`) unless a training script is broken; if you fix one, add a test.
 
+## Cloud alternative: Modal (no GPU machine needed)
+Phases 3-4 (CRNN train, ONNX export, PrIMuS eval) also run on a Modal cloud GPU, driven from any laptop:
+```bash
+pip install modal && python -m modal setup          # one-time browser login; token stays in ~/.modal.toml
+modal run tools/modal_train.py --smoke              # minutes, cents: download + 1-epoch train + export + eval
+modal run --detach tools/modal_train.py             # real run on an L4 (~$0.80/h + CPU); survives laptop sleep
+modal volume get secundo-crnn runs/crnn runs/       # best.onnx, best.keras, vocab.json, metrics.json, primus_*.json
+```
+The dataset is downloaded once into the Modal Volume `secundo-crnn`; checkpoints are written there
+after every epoch and the run always resumes, so a preempted or re-launched run continues. Watch spend
+at modal.com (Settings -> Usage); the Starter plan includes monthly free credits. Then do Phase 6 locally.
+
 ## 0. Repo
 ```bash
 git fetch origin && git checkout main && git pull --ff-only

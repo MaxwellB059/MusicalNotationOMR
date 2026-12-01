@@ -6,9 +6,11 @@ batch_size: 16
 patience: 6
 out_dir: runs/crnn
 eval_limit: 500
+workers: 6          # data-loader threads (image decode/augment) so the GPU is not starved
 smoke:
   limit: 60
   epochs: 1
   batch_size: 4
   patience: 1
   eval_limit: 8
+  workers: 2
