@@ -27,7 +27,7 @@ as the last-resort fallback. New work goes in `omr/`.
 | Code on `main` | All team branches merged, including Max's `11-30-Maxwell` (val set restructured to pitch/duration folders). Anagha's branches merged earlier. |
 | Tests | `python run_tests.py` -> unit 101 pass, system 6 pass, frontend build pass. CI (`ci.yml`) runs unit+system+Docker build. |
 | Geometry line pipeline | F1 ~0.57 on generated clean lines; **F1 0.27 on clean real images, 0.09 on camera images**. Not good enough for photos. |
-| CRNN (real-image reader) | Code + smoke training done. **Real training not run**; needs GPU machine (`TRAINING_RUNBOOK.md`). This is the critical path to reading real photos. |
+| CRNN (real-image reader) | **Trains on Modal cloud GPU** (`tools/modal_train.py`, runbook "Cloud alternative"): Camera-PrIMuS + ~20k LilyPond lines (`omr/synth_lines.py`, second engraver), per-epoch resumable checkpoints, ONNX export (variable width, parity checked), PrIMuS eval. Cloud smoke run passed every stage 2026-12-01. **Full run launched 2026-12-01; results pending** -> pull with `modal volume get secundo-crnn runs/crnn runs/`. Test metrics are PrIMuS-only; synth reported separately. |
 | Frontend hosting | GitHub Pages via `.github/workflows/pages.yml` -> https://maxwellb059.github.io/MusicalNotationOMR/ . Workflow is gated off until a repo admin sets Settings -> Pages -> Source = GitHub Actions AND repo variable PAGES_ENABLED=true (Elijah is not an admin; ask Max). Build already passes. |
 | Backend hosting | **LIVE on Railway** (project `secundo`, service `api`, built from this repo's Dockerfile on `main`): https://api-production-62d7b97c.up.railway.app . `/health` -> ok, db connected. Verified 2026-12-01: single note reads A4, a generated 10-note line reads 10/10, CORS allows https://maxwellb059.github.io, job records land in Atlas. Variables `MONGODB_URI`, `ALLOWED_ORIGINS` are set in Railway (never in the repo). **Auto-deploy on push did not trigger**: after merging to `main`, re-connect the source (or redeploy from the Railway dashboard) to ship. Set Actions variable `VITE_API_URL` to the URL above when Pages is enabled. |
 | Atlas | Project `secundo` + free cluster `secundo` exist (AWS us-east-1). DB user `secundo-api` and Network Access (0.0.0.0/0) are set up; connection string lives in local `.env` and Railway variables only. Verify with `python run_tests.py --live`. Password was shared in chat once: rotate it. |
@@ -36,7 +36,7 @@ as the last-resort fallback. New work goes in `omr/`.
 
 ## Next steps, in order
 1. **Human:** Atlas DB user + Network Access + `MONGODB_URI` in `.env`; enable GitHub Pages (Actions source); decide backend host (Railway after upgrade/cleanup, or other) and set `VITE_API_URL`.
-2. **GPU agent:** follow `TRAINING_RUNBOOK.md` Phase 3-4: train CRNN, export ONNX, evaluate, open PR `train/<date>` with models + metrics. After merge the app reads real lines with no code change.
+2. **CRNN:** full Modal run in progress (Modal workspace of Elijah, Volume `secundo-crnn`). When it finishes: pull `runs/crnn`, check gates (camera TER <= 0.15, line acc >= 0.50), commit model + metrics via PR. After merge the app reads real lines with no code change. Ablation: `--synth-shards 0` trains PrIMuS-only.
 3. Re-run `tools/eval_primus.py`, update the numbers in the table above.
 4. Marks detector (YOLO) and page mode, only after 2.
 
@@ -49,6 +49,8 @@ as the last-resort fallback. New work goes in `omr/`.
 - Update this file's Status table when you finish something, and say what you left unfinished.
 
 ## Known inconsistencies / traps
+- `omr/score.py` pitch_acc/duration_acc compare by position, so one inserted/dropped note zeroes the rest of the line (likely why homr shows 0.535 pitch in `benchmarks/results.md` vs 1.00 in A2). Fix before presenting ours-vs-homr numbers.
+- Local `main` may be stale and track a file `Icon` that breaks checkout on Windows; branch from `origin/main`.
 - Old `Secundo-v-1.0` repo (myworld-anuk) is a separate copy of the frontend; this repo is the source of truth.
 - `omr_common.py` should eventually move into `omr/`; compat re-export needed first.
 - Windows: Dropbox locks files (render LilyPond in a temp dir; keep venvs outside the repo), TensorFlow 2.15 is CPU-only, shell heredocs mangle backslashes.
