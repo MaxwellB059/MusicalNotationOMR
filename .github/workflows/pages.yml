@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    # Stays off (no red X on main) until an admin enables Pages and sets repo variable PAGES_ENABLED=true.
+    if: ${{ vars.PAGES_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
