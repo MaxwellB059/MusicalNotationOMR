@@ -105,6 +105,7 @@ def test_returns_valid_musicxml(client):
 def test_frontend_points_at_configurable_api():
     src = (ROOT / "src" / "pages" / "Index.tsx").read_text(encoding="utf-8")
     assert "import.meta.env.VITE_API_URL ||" in src      # empty var must fall back, not call /api/omr
+    assert 'VITE_SAME_ORIGIN ? ""' in src                  # Railway image: site and API on one origin
     assert "/MusicalNotationOMR/" in (ROOT / "vite.config.ts").read_text(encoding="utf-8")
 
 

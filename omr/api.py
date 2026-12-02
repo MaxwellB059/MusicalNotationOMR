@@ -5,12 +5,13 @@ Backward compatible: POST /api/omr with one image returns MusicXML text, exactly
 """
 import os
 import re
+from pathlib import Path
 
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 
 from . import db as dbmod
 
@@ -24,8 +25,10 @@ def allowed_origins_from_env():
     return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
 
 
-def create_app(recognize, db=None, origins=None):
-    """recognize(bgr_image) -> MusicXML string. db may be None (stateless)."""
+def create_app(recognize, db=None, origins=None, static_dir=None):
+    """recognize(bgr_image) -> MusicXML string. db may be None (stateless).
+    static_dir (default env OMR_STATIC_DIR): a built frontend (vite dist) served at / on the same origin as the
+    API, so the production image on Railway is the whole site. Unset -> API only."""
     app = FastAPI(title="Secundo OMR")
     origins = origins if origins is not None else allowed_origins_from_env()
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_origin_regex=LOCAL_ORIGIN,
@@ -60,4 +63,23 @@ def create_app(recognize, db=None, origins=None):
         dbmod.save_result(db, job_id, xml)
         return PlainTextResponse(xml, headers={"X-Job-Id": job_id})
 
+    static_dir = static_dir or os.environ.get("OMR_STATIC_DIR")
+    if static_dir and (Path(static_dir) / "index.html").exists():
+        mount_frontend(app, Path(static_dir))
     return app
+
+
+def mount_frontend(app, root):
+    """Serve the React build. Registered after the API routes, so /health and /api/* always win; any other
+    path that is not a file gets index.html (client-side routes and the app's own 404 page)."""
+    root = root.resolve()
+    index = root / "index.html"
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404, "Not found")
+        f = (root / path).resolve()
+        if path and f.is_file() and root in f.parents:
+            return FileResponse(f)
+        return FileResponse(index)

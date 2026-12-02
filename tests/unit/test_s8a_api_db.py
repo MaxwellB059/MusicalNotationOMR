@@ -116,3 +116,30 @@ def test_no_mongo_credentials_committed():
             if f.endswith(("test_s8a_api_db.py", "PLAN.md", "TRAINING_RUNBOOK.md")):
                 continue
             assert not pattern.search(p.read_text(encoding="utf-8", errors="ignore")), f
+
+
+def _site(tmp_path):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<html>secundo site</html>")
+    (tmp_path / "assets" / "app.js").write_text("console.log(1)")
+    return tmp_path
+
+
+def test_site_served_on_the_same_origin_as_the_api(tmp_path):
+    """Railway serves the React build and the API from one URL; API routes must keep priority."""
+    c = TestClient(api.create_app(lambda img: "<xml/>", static_dir=str(_site(tmp_path))))
+    assert "secundo site" in c.get("/").text
+    assert c.get("/assets/app.js").text == "console.log(1)"
+    assert "secundo site" in c.get("/some/client/route").text          # SPA deep link -> index.html
+    assert c.get("/health").json()["status"] == "ok"
+    assert c.post("/api/omr", files={"file": ("x.png", png_bytes(), "image/png")}).text == "<xml/>"
+    assert c.get("/api/nope").status_code == 404                        # unknown API path is not the site
+    assert "secundo site" in c.get("/../../etc/passwd").text            # no escaping the build folder
+
+
+def test_no_static_dir_means_api_only(tmp_path, monkeypatch):
+    monkeypatch.delenv("OMR_STATIC_DIR", raising=False)
+    c = TestClient(api.create_app(lambda img: "<xml/>"))
+    assert c.get("/").status_code == 404 and c.get("/health").status_code == 200
+    c2 = TestClient(api.create_app(lambda img: "<xml/>", static_dir=str(tmp_path)))   # no index.html built
+    assert c2.get("/").status_code == 404
