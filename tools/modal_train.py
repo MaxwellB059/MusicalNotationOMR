@@ -3,7 +3,7 @@
 One-time setup on your laptop:  pip install modal  &&  python -m modal setup   (browser login)
 
     modal run tools/modal_train.py --smoke            # minutes, cents: proves every step end to end
-    modal run --detach tools/modal_train.py           # real run; keeps going if your laptop sleeps
+    modal run --detach tools/modal_train.py           # real run; all steps run in the cloud, laptop can close
     modal run tools/modal_train.py --synth-shards 0   # Camera-PrIMuS only (ablation baseline)
     modal volume get secundo-crnn runs/crnn runs/     # pull best.onnx, vocab.json, metrics.json, primus_*.json
 
@@ -179,21 +179,25 @@ def train(smoke: bool = False, use_synth: bool = True):
     return report
 
 
-@app.local_entrypoint()
-def main(smoke: bool = False, download_only: bool = False, synth_shards: int = -1, synth_per_shard: int = 500):
-    print("dataset bytes:", fetch_data.remote())
-    if download_only:
-        return
-    if synth_shards < 0:
-        synth_shards = 2 if smoke else 40              # full run: 40 x 500 = 20k LilyPond lines (~19% of data)
-    if smoke:
-        synth_per_shard = min(synth_per_shard, 10)
+@app.function(image=image, volumes={VOL_PATH: vol}, timeout=24 * 3600)
+def pipeline(smoke: bool = False, synth_shards: int = 40, synth_per_shard: int = 500):
+    """All steps, run in the cloud. The laptop only starts this, so closing it can't stop training
+    (with --detach, functions keep running, but a local entrypoint's later .remote() calls never happen)."""
+    print("dataset bytes:", fetch_data.remote(), flush=True)
     if synth_shards:
         print(f"PrIMuS keys ending in a barline: {primus_barline_rate.remote():.1%} "
-              "(synth keys always do: the LilyPond render always draws the final bar)")
+              "(synth keys always do: the LilyPond render always draws the final bar)", flush=True)
         for msg in make_synth.starmap([(k, synth_per_shard, smoke, True) for k in range(synth_shards)]):
-            print(" ", msg)
+            print(" ", msg, flush=True)
     report = train.remote(smoke=smoke, use_synth=synth_shards > 0)
+    vol.reload()
+    Path(f"{VOL_PATH}/runs/report{'_smoke' if smoke else ''}.json").write_text(
+        __import__("json").dumps(report, indent=1, default=str))
+    vol.commit()
+    return report
+
+
+def print_report(report, smoke):
     m = report["metrics"]
     print("\n=== REPORT ===")
     print("data:", report["roots"], "train sources:", m.get("train_sources"), "epochs run:", m.get("epochs_run"))
@@ -206,3 +210,19 @@ def main(smoke: bool = False, download_only: bool = False, synth_shards: int = -
     for k in ("eval_crnn", "eval_geometry"):
         print(f"\n--- {k} ---\n{report[k]}")
     print("\nPull results: modal volume get secundo-crnn runs/crnn" + ("_smoke" if smoke else "") + " runs/")
+
+
+@app.local_entrypoint()
+def main(smoke: bool = False, download_only: bool = False, synth_shards: int = -1, synth_per_shard: int = 500):
+    if download_only:
+        print("dataset bytes:", fetch_data.remote())
+        return
+    if synth_shards < 0:
+        synth_shards = 2 if smoke else 40              # full run: 40 x 500 = 20k LilyPond lines (~19% of data)
+    if smoke:
+        synth_per_shard = min(synth_per_shard, 10)
+    call = pipeline.spawn(smoke=smoke, synth_shards=synth_shards, synth_per_shard=synth_per_shard)
+    print("pipeline started in the cloud:", call.object_id,
+          "\n(safe to close this terminal when run with --detach; the report is also saved to runs/report.json)",
+          flush=True)
+    print_report(call.get(), smoke)

@@ -70,3 +70,13 @@ def test_modal_script_ships_what_training_and_eval_import():
 def test_train_crnn_accepts_cloud_overrides():
     src = (ROOT / "omr" / "train_crnn.py").read_text(encoding="utf-8")
     assert "--data-root" in src and "--out-dir" in src and "initial_epoch=prog.epoch" in src
+
+
+def test_modal_steps_are_orchestrated_in_the_cloud_not_on_the_laptop():
+    """A local entrypoint's later .remote() calls die with the laptop; the pipeline must be one spawned function."""
+    src = (ROOT / "tools" / "modal_train.py").read_text(encoding="utf-8")
+    local = src[src.index("@app.local_entrypoint()"):]
+    assert "pipeline.spawn(" in local
+    assert "train.remote(" not in local and "make_synth" not in local
+    cloud = src[src.index("def pipeline("):src.index("def print_report(")]
+    assert "train.remote(" in cloud and "make_synth.starmap(" in cloud
