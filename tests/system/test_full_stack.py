@@ -146,6 +146,12 @@ def test_frontend_plays_the_score_with_self_hosted_samples():
     assert "COPY public ./public" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
     # Tailwind's img { height: auto } squashes the OSMD cursor to 1px unless its height attribute is re-applied
     assert 'getAttribute("height")' in player and "sizeCursor(osmd)" in player
+    # Stop must cancel queued notes: everything is scheduled on the Transport, and stop() cancels it
+    stop = player[player.index("const stop = () => {"):player.index("useEffect(")]
+    assert "transport.cancel(0)" in stop and "transport.stop()" in stop
+    assert "triggerAttackRelease" in player and "transport.schedule(" in player
+    # beams are drawn by OSMD (the reader outputs none)
+    assert "autoBeam: true" in (ROOT / "src" / "components" / "ScorePreview.tsx").read_text(encoding="utf-8")
 
 
 # ---------- live (opt-in) ----------

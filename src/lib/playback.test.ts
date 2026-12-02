@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseMusicXml, sounds, stepStarts } from "./playback";
+import { parseMusicXml, schedule, sounds, stepStarts } from "./playback";
 
 const DIR = join(__dirname, "..", "..", "tests", "fixtures", "playback");
 const cases = readdirSync(DIR).filter((f) => f.endsWith(".musicxml"));
@@ -44,5 +44,27 @@ describe("sounds", () => {
 
   it("rejects text that is not MusicXML", () => {
     expect(() => parseMusicXml("<score-partwise><measure>")).toThrow();
+  });
+});
+
+describe("schedule", () => {
+  const steps = parseMusicXml(readFileSync(join(DIR, "ties_dots_rests.musicxml"), "utf-8"));
+
+  it("turns beats into seconds at the chosen tempo", () => {
+    const at120 = schedule(steps, 120); // half a second per beat
+    expect(at120.end).toBe(9 * 0.5);
+    expect(at120.notes[0]).toEqual({ midi: 66, at: 0, seconds: 0.5 });
+    expect(schedule(steps, 60).end).toBe(9);
+  });
+
+  it("moves the cursor once per note or rest after the first", () => {
+    const plan = schedule(steps, 100);
+    expect(plan.cursorMoves.length).toBe(steps.length - 1);
+    expect([...plan.cursorMoves].sort((a, b) => a - b)).toEqual(plan.cursorMoves);
+    expect(plan.cursorMoves.at(-1)!).toBeLessThan(plan.end);
+  });
+
+  it("handles an empty score", () => {
+    expect(schedule([], 100)).toEqual({ notes: [], cursorMoves: [], end: 0 });
   });
 });
