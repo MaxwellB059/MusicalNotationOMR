@@ -1,0 +1,48 @@
+{
+  "camera": {
+    "ter": 0.005691519635742743,
+    "seq_acc": 0.868
+  },
+  "clean": {
+    "ter": 0.0026387954674807266,
+    "seq_acc": 0.918
+  },
+  "fields": {
+    "clef": 0.999,
+    "key": 0.995,
+    "time": 0.992
+  },
+  "test_source": "primus",
+  "synth": {
+    "camera": {
+      "ter": 0.012228772105857268,
+      "seq_acc": 0.838
+    },
+    "clean": {
+      "ter": 0.0026338893766461808,
+      "seq_acc": 0.924
+    },
+    "fields": {
+      "clef": 1.0,
+      "key": 0.997,
+      "time": 0.995
+    }
+  },
+  "train_sources": {
+    "primus": 47833,
+    "synth": 9451
+  },
+  "epochs_run": 30,
+  "gates": {
+    "camera_ter_max": {
+      "threshold": 0.15,
+      "value": 0.005691519635742743,
+      "pass": true
+    },
+    "camera_seq_acc_min": {
+      "threshold": 0.5,
+      "value": 0.868,
+      "pass": true
+    }
+  }
+}

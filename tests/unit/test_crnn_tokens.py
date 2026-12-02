@@ -71,3 +71,22 @@ def test_smoke_training_on_real_samples():
     assert r.returncode == 0, r.stderr[-1500:]
     assert "GATE camera_ter_max" in r.stdout
     assert (ROOT / "runs" / "crnn_smoke" / "best.keras").exists()
+
+
+@pytest.mark.parametrize("code,cls", [("C1", "SopranoClef"), ("G1", "FrenchViolinClef"), ("C2", "MezzoSopranoClef"),
+                                      ("C4", "TenorClef"), ("F4", "BassClef")])
+def test_every_primus_clef_reaches_musicxml_unchanged(code, cls):
+    """Soprano/French-violin clefs used to become treble (every note shown at the wrong pitch):
+    72 of 264 real PrIMuS lines were affected."""
+    from omr import score
+    xml = tokens.tokens_to_musicxml([f"clef-{code}", "timeSignature-4/4", "n:C4", "d:whole", "barline"])
+    assert score.extract(xml)["clef"] == cls
+    assert primus.parse_semantic(f"clef-{code}\tnote-C4_whole")["clef"] == cls
+
+
+def test_no_key_signature_means_zero_fifths_not_unknown():
+    """PrIMuS writes no keySignature token for C major / A minor; scoring that as None marked correct keys wrong."""
+    from omr import score
+    truth = primus.parse_semantic("clef-G2\ttimeSignature-4/4\tnote-C4_whole")
+    pred = score.extract(tokens.tokens_to_musicxml(["clef-G2", "timeSignature-4/4", "n:C4", "d:whole"]))
+    assert truth["fifths"] == 0 and pred["fifths"] == 0

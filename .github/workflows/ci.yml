@@ -41,4 +41,7 @@ jobs:
           from omr import assemble
           assemble.default_classifier()
           import omr_server
-          print('imports ok')"
+          from omr import recognize as R
+          assert R.crnn_available(), 'trained CRNN missing from image'
+          R.CrnnReader()
+          print('imports ok, CRNN loads')"

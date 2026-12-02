@@ -55,13 +55,28 @@ def crnn_available(directory=CRNN_DIR):
                                                             for n in ("best.onnx", "best.keras"))
 
 
+MIN_LINE_ASPECT = 3.0
+
+
+def looks_like_a_line(img_bgr):
+    """The CRNN only ever saw whole lines (wide images). Measured 2026-12-02: 273 single-note crops are at most
+    2.45x wider than tall, 400+ PrIMuS/LilyPond lines at least 3.58x. On a crop it invents a clef and a wrong
+    note (B3 for an A4), so narrower images skip it."""
+    h, w = img_bgr.shape[:2]
+    return w >= MIN_LINE_ASPECT * h
+
+
 def recognize(img_bgr, reader=None):
     """Return MusicXML text for one line of music in `img_bgr`."""
     global _reader
     if reader is None and crnn_available():
         _reader = _reader or CrnnReader()
         reader = _reader
-    if reader is not None:
-        return tokens.tokens_to_musicxml(reader.tokens(img_bgr))
+    if reader is not None and looks_like_a_line(img_bgr):
+        toks = reader.tokens(img_bgr)
+        # Every training line starts with a clef. No clef read -> not a full line: don't trust the notes.
+        if any(t.startswith("clef-") for t in toks):
+            return tokens.tokens_to_musicxml(toks)
+    # Not a line (e.g. one cropped note): the older paths, which fall back to the single-note model.
     from . import assemble
     return assemble.recognize_line(img_bgr)["xml"]

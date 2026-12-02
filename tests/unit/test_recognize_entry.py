@@ -36,3 +36,28 @@ def test_crnn_available_false_when_model_missing(tmp_path):
     assert not R.crnn_available(tmp_path)            # vocab alone is not a model
     (tmp_path / "best.onnx").write_bytes(b"x")
     assert R.crnn_available(tmp_path)
+
+
+def test_crnn_is_only_used_on_line_shaped_images(monkeypatch):
+    """Single-note crops (<= 2.45x wide) skip the CRNN: it invents a clef and a wrong note on them.
+    Line-shaped images without a predicted clef are not trusted either."""
+    import numpy as np
+    from omr import assemble, recognize as R
+
+    class Reader:
+        def __init__(self, toks):
+            self.toks, self.calls = toks, 0
+
+        def tokens(self, img):
+            self.calls += 1
+            return self.toks
+
+    called = []
+    monkeypatch.setattr(assemble, "recognize_line", lambda img: called.append(1) or {"xml": "<geometry/>"})
+    good = ["clef-G2", "timeSignature-4/4", "n:A4", "d:whole", "barline"]
+    crop = np.full((316, 522, 3), 255, np.uint8)                  # the real single-note fixture's shape
+    r = Reader(good)
+    assert R.recognize(crop, reader=r) == "<geometry/>" and r.calls == 0
+    line = np.full((64, 600, 3), 255, np.uint8)
+    assert R.recognize(line, reader=Reader(["n:B3", "d:whole"])) == "<geometry/>" and len(called) == 2
+    assert "<step>A</step>" in R.recognize(line, reader=Reader(good)) and len(called) == 2

@@ -38,4 +38,7 @@ runs/symbols_smoke/
 .env.*
 !.env.example
 runs/crnn_smoke/
-runs/crnn/
+# trained CRNN: commit best.onnx, best.keras, vocab.json, metrics.json, primus_*.json (the app loads them);
+# keep resume-only state out
+runs/crnn/last.keras
+runs/crnn/progress.json

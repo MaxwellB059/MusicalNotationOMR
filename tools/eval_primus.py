@@ -24,11 +24,16 @@ def main():
     ap.add_argument("--n", type=int, default=40)
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--out", default="benchmarks/primus.json")
+    ap.add_argument("--split", choices=["test", "val", "train", "all"], default="test",
+                    help="which CRNN split to draw pieces from (omr.crnn_data.split_of); default test, so a "
+                         "trained CRNN is never scored on pieces it trained on")
     ap.add_argument("--pipeline", choices=["auto", "geometry"], default="auto",
                     help="auto = trained CRNN if runs/crnn exists, else geometry; geometry forces the hand-built pipeline")
     a = ap.parse_args()
 
-    dirs = sorted(p for p in Path(a.root).iterdir() if p.is_dir())
+    from omr import crnn_data as D
+    dirs = sorted(p for p in Path(a.root).iterdir() if p.is_dir()
+                  and (a.split == "all" or D.split_of(p.name) == a.split))
     random.Random(a.seed).shuffle(dirs)
     res = {"clean": [], "camera": []}
     errors = {"clean": [], "camera": []}
@@ -58,7 +63,7 @@ def main():
                 res[kind].append(dict(zero))
         print(used, d.name, flush=True)
     summary = {k: sc.aggregate(v) for k, v in res.items() if v}
-    out = {"n": used, "skipped_unsupported": skipped, "aggregate": summary,
+    out = {"n": used, "split": a.split, "skipped_unsupported": skipped, "aggregate": summary,
            "errors": {k: v[:15] for k, v in errors.items()}, "error_counts": {k: len(v) for k, v in errors.items()}}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     json.dump(out, open(a.out, "w"), indent=1)

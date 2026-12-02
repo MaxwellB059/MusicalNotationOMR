@@ -15,3 +15,4 @@ python-multipart
 #   Linux/CI: apt-get install lilypond
 scikit-learn==1.7.2
 joblib
+onnxruntime==1.18.1   # the app serves the trained CRNN (runs/crnn/best.onnx); tests exercise it

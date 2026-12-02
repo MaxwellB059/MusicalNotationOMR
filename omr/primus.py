@@ -23,6 +23,16 @@ CLEF_CLASS = {"G2": "TrebleClef", "F4": "BassClef", "C3": "AltoClef", "C4": "Ten
               "C2": "MezzoSopranoClef", "C5": "BaritoneClef", "G1": "FrenchViolinClef"}
 
 
+
+def _music21_clef_class(code):
+    """Class name music21 gives a sign+line clef (what omr.score.extract reports), or None."""
+    try:
+        from music21 import clef as m21clef
+        return type(m21clef.clefFromString(code)).__name__
+    except Exception:
+        return None
+
+
 def midi(pitch):
     m = re.match(r"([A-G])([#b]*)(\d)", pitch)
     if not m:
@@ -49,10 +59,12 @@ def fifths(token):
 
 def parse_semantic(text):
     """Return {'events': [(kind, midi|None, quarterLength)], 'clef', 'fifths', 'time', 'multirest': bool}."""
-    out = {"events": [], "clef": None, "fifths": None, "time": None, "unsupported": 0}
+    # No keySignature token means no sharps or flats (C major / A minor), not "unknown": the app writes
+    # fifths=0 for those, and scoring None against 0 counted 21% of correct keys as wrong.
+    out = {"events": [], "clef": None, "fifths": 0, "time": None, "unsupported": 0}
     for tok in text.strip().split():
         if tok.startswith("clef-"):
-            out["clef"] = CLEF_CLASS.get(tok[5:])
+            out["clef"] = CLEF_CLASS.get(tok[5:]) or _music21_clef_class(tok[5:])
         elif tok.startswith("keySignature-"):
             out["fifths"] = fifths(tok)
         elif tok.startswith("timeSignature-"):
