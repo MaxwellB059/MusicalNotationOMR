@@ -147,7 +147,7 @@ def make_synth(shard: int, n: int, smoke: bool, final_barline: bool):
 
 
 @app.function(image=image, volumes={VOL_PATH: vol}, cpu=8, memory=16384, timeout=3 * 3600)
-def evaluate(n: int = 500):
+def evaluate(n: int = 500, split: str = "test", geometry: bool = True):
     """CPU-only app-path benchmark on held-out TEST pieces (CRNN vs geometry); results into runs/crnn."""
     import os
     import sys
@@ -157,18 +157,20 @@ def evaluate(n: int = 500):
     out = f"{VOL_PATH}/runs/crnn"
     env = dict(os.environ, OMR_CRNN_DIR=out, CUDA_VISIBLE_DEVICES="-1")
     report = {}
-    for name, extra in (("crnn", []), ("geometry", ["--pipeline", "geometry"])):
-        code, txt = sh([sys.executable, "tools/eval_primus.py", "--root", corpus, "--n", str(n), "--split", "test",
-                        "--out", f"{out}/primus_{name}.json"] + extra, check=False, env=env, tail=2500)
+    suffix = "" if split == "test" else f"_{split}"          # test results keep their names; others never overwrite them
+    runs = (("crnn", []), ("geometry", ["--pipeline", "geometry"])) if geometry else (("crnn", []),)
+    for name, extra in runs:
+        code, txt = sh([sys.executable, "tools/eval_primus.py", "--root", corpus, "--n", str(n), "--split", split,
+                        "--out", f"{out}/primus_{name}{suffix}.json"] + extra, check=False, env=env, tail=2500)
         report[name] = txt[-1500:] if code == 0 else f"FAILED: {txt[-800:]}"
     vol.commit()
     return report
 
 
 @app.local_entrypoint()
-def eval_only(n: int = 500):
+def eval_only(n: int = 500, split: str = "test", geometry: bool = True):
     """modal run tools/modal_train.py::eval_only  -> re-score the trained CRNN on held-out test pieces."""
-    for k, v in evaluate.remote(n=n).items():
+    for k, v in evaluate.remote(n=n, split=split, geometry=geometry).items():
         print(f"\n--- {k} ---\n{v}")
 
 

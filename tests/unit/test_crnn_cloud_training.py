@@ -130,3 +130,10 @@ def test_batches_use_the_cache(tmp_path):
         p.unlink()                                                 # only the cache can serve them now
     x, _ = crnn.Batches(items, vocab, 2, False, 4, cache=cache)[0]
     assert x["image"].shape[0] == 2 and x["image"].shape[1] == D.HEIGHT and np.isfinite(x["image"]).all()
+
+
+def test_eval_job_scores_any_split_without_overwriting_test_results():
+    src = (ROOT / "tools" / "modal_train.py").read_text(encoding="utf-8")
+    ev = src[src.index("def evaluate("):src.index("def eval_only(")]
+    assert '"--split", split' in ev and 'suffix = "" if split == "test" else f"_{split}"' in ev
+    assert "primus_{name}{suffix}.json" in ev
