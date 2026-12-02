@@ -1,4 +1,4 @@
-# Frontend -> GitHub Pages (https://maxwellb059.github.io/MusicalNotationOMR/)
+# Frontend -> GitHub Pages (https://musicalnotationomr.github.io/MusicalNotationOMR/)
 # One-time setup by a repo admin: Settings -> Pages -> Source: "GitHub Actions".
 # Backend URL: Settings -> Secrets and variables -> Actions -> Variables -> VITE_API_URL
 #   (public URL of the running API; the frontend is static and cannot run Python itself).
