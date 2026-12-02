@@ -45,7 +45,9 @@ def test_join_lines_keeps_first_header_drops_repeats_and_closes_lines():
     assert toks[:3] == ["clef-G2", "keySignature-DM", "timeSignature-3/4"]
     assert toks.count("clef-G2") == 1 and "clef-F4" not in toks
     assert toks.count("barline") == 4 and toks[-1] == "barline"              # missing end-of-line barlines added
-    assert any("line 3" in f and "clef-F4" in f for f in flags)
+    assert any(f.startswith("line 3") and "bass clef" in f and "kept treble clef" in f for f in flags)
+    assert not any(";" in f for f in flags)                                  # ';' separates messages in the XML comment
+    assert page.human("keySignature-EbM") == "Eb major" and page.human("timeSignature-C/") == "cut time"
 
 
 def test_read_page_needs_two_lines_and_flags_what_it_did():

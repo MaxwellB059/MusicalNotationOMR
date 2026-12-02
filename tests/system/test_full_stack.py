@@ -126,6 +126,16 @@ def test_frontend_points_at_configurable_api():
     assert "/MusicalNotationOMR/" in (ROOT / "vite.config.ts").read_text(encoding="utf-8")
 
 
+def test_frontend_draws_the_returned_score():
+    """The result is shown as sheet music (OSMD), review notes are listed, and OSMD loads lazily."""
+    import json
+    assert "opensheetmusicdisplay" in json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["dependencies"]
+    comp = (ROOT / "src" / "components" / "ScorePreview.tsx").read_text(encoding="utf-8")
+    assert 'await import("opensheetmusicdisplay")' in comp and "needs-review" in comp
+    page = (ROOT / "src" / "pages" / "Index.tsx").read_text(encoding="utf-8")
+    assert "<ScorePreview xml={musicXml} />" in page and "reviewNotes(musicXml)" in page
+
+
 # ---------- live (opt-in) ----------
 
 @pytest.mark.skipif(not os.environ.get("MONGODB_URI"), reason="MONGODB_URI not set")
