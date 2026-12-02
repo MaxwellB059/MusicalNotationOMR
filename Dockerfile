@@ -6,6 +6,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json tailwind.config.ts postcss.config.js components.json ./
 COPY src ./src
+COPY public ./public
 # Site at /, API calls to the same origin (/api/omr)
 RUN VITE_BASE=/ VITE_SAME_ORIGIN=1 npm run build
 
