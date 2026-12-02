@@ -96,12 +96,28 @@ def build_vocab(items):
     return toks + ["<blank>"]
 
 
-def load_image(path, augment=False, rng=None):
-    """Grayscale, height normalised to HEIGHT, ink bright (1.0) on dark, float32 (H, W)."""
+def load_base(path):
+    """The expensive part, done once: decode, height -> HEIGHT, invert (ink bright). uint8 (H, W)."""
     img = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
     h, w = img.shape
     img = cv2.resize(img, (max(int(w * HEIGHT / h), WIDTH_STRIDE), HEIGHT), interpolation=cv2.INTER_AREA)
-    img = 255 - img
+    return 255 - img
+
+
+def preload(paths, workers=16):
+    """Decode + resize every image once into memory ({path: uint8 (H, W)}), so epochs only augment.
+    Re-decoding full-size files every epoch left the GPU ~35% busy (2026-12-01 run)."""
+    from concurrent.futures import ThreadPoolExecutor
+    paths = sorted({str(p) for p in paths if p is not None})
+    with ThreadPoolExecutor(workers) as ex:
+        return dict(zip(paths, ex.map(load_base, paths, chunksize=256)))
+
+
+def load_image(path, augment=False, rng=None, cache=None):
+    """Grayscale, height normalised to HEIGHT, ink bright (1.0) on dark, float32 (H, W).
+    With `cache` (from preload) the decode is skipped; output is identical."""
+    img = cache.get(str(path)) if cache is not None else None
+    img = load_base(path) if img is None else img
     if augment and rng is not None:
         m = cv2.getRotationMatrix2D((img.shape[1] / 2, HEIGHT / 2), rng.uniform(-1.5, 1.5), rng.uniform(0.95, 1.05))
         img = cv2.warpAffine(img, m, (img.shape[1], HEIGHT))

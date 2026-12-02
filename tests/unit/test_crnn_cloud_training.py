@@ -88,3 +88,44 @@ def test_synth_only_entrypoint_is_cloud_orchestrated_and_checkpointed():
     assert "synth_all.spawn(" in entry and "make_synth" not in entry
     shard = src[src.index("def make_synth("):src.index("def synth_all(")]
     assert "checkpoint=vol.commit" in shard and "/tmp/shard" not in shard
+
+
+def _write_imgs(tmp_path, n=3):
+    import cv2
+    import numpy as np
+    rng = np.random.default_rng(0)
+    paths = []
+    for i in range(n):
+        p = tmp_path / f"img{i}.png"
+        cv2.imwrite(str(p), (rng.random((120, 300 + 40 * i)) * 255).astype(np.uint8))
+        paths.append(p)
+    return paths
+
+
+def test_preload_cache_gives_identical_images_and_is_not_mutated(tmp_path):
+    import random
+    import numpy as np
+    from omr import crnn_data as D
+    paths = _write_imgs(tmp_path)
+    cache = D.preload(paths + [None, paths[0]], workers=2)       # None and duplicates are skipped
+    assert sorted(cache) == sorted(str(p) for p in paths)
+    for p in paths:
+        assert cache[str(p)].dtype == np.uint8 and cache[str(p)].shape[0] == D.HEIGHT
+        assert np.array_equal(D.load_image(p, cache=cache), D.load_image(p))
+    before = cache[str(paths[0])].copy()
+    a = D.load_image(paths[0], augment=True, rng=random.Random(3), cache=cache)
+    b = D.load_image(paths[0], augment=True, rng=random.Random(3))
+    assert np.array_equal(a, b) and np.array_equal(cache[str(paths[0])], before)
+
+
+def test_batches_use_the_cache(tmp_path):
+    import numpy as np
+    from omr import crnn, crnn_data as D
+    paths = _write_imgs(tmp_path, 2)
+    items = [(f"{i:09d}-1", ["clef-G2", "barline"], paths[i], None) for i in range(2)]
+    vocab = ["barline", "clef-G2", "<blank>"]
+    cache = D.preload(paths, workers=1)
+    for p in paths:
+        p.unlink()                                                 # only the cache can serve them now
+    x, _ = crnn.Batches(items, vocab, 2, False, 4, cache=cache)[0]
+    assert x["image"].shape[0] == 2 and x["image"].shape[1] == D.HEIGHT and np.isfinite(x["image"]).all()

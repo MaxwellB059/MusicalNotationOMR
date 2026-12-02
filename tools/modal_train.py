@@ -156,7 +156,7 @@ def synth_all(synth_shards: int = 40, synth_per_shard: int = 500, smoke: bool = 
     return done
 
 
-@app.function(image=image, gpu=GPU, cpu=8, memory=16384, volumes={VOL_PATH: vol},
+@app.function(image=image, gpu=GPU, cpu=8, memory=32768, volumes={VOL_PATH: vol},   # 32 GB: preloaded images + TF
               timeout=20 * 3600, retries=modal.Retries(max_retries=2, initial_delay=10.0))
 def train(smoke: bool = False, use_synth: bool = True):
     import os
