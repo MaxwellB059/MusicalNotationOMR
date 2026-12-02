@@ -3,6 +3,7 @@ import { FileUpload } from "@/components/FileUpload";
 import { ImagePreview } from "@/components/ImagePreview";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { ScorePreview, pageInfo, reviewNotes } from "@/components/ScorePreview";
 
 const Index = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -10,6 +11,7 @@ const Index = () => {
   const [musicXml, setMusicXml] = useState<string | null>(null);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [showXml, setShowXml] = useState(false);
 
   // Clean up object URLs
   useEffect(() => {
@@ -26,6 +28,7 @@ const Index = () => {
     setSelectedFile(file);
     setPreviewUrl(url);
     setMusicXml(null);
+    setShowXml(false);
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
     setDownloadUrl(null);
   };
@@ -155,8 +158,8 @@ const Index = () => {
                 <div className="rounded-3xl bg-white p-5 shadow-sm">
                   <h3 className="mb-1 font-semibold">Smart Conversion</h3>
                   <p className="text-sm text-slate-600">
-                    Our model recognizes a single whole note in a one-measure
-                    PNG.
+                    Reads a single line or a whole page of one-melody sheet
+                    music: clef, key, time, notes and rests.
                   </p>
                 </div>
                 <div className="rounded-3xl bg-white p-5 shadow-sm">
@@ -173,18 +176,28 @@ const Index = () => {
           {/* RIGHT COLUMN: MusicXML preview + buttons */}
           <div className="space-y-6">
             <div className="space-y-4 rounded-3xl bg-gradient-to-b from-[#ff8f6b] to-[#ff6b4a] p-6 text-white shadow-lg">
-              <h3 className="text-lg font-semibold">MusicXML Preview</h3>
+              <h3 className="text-lg font-semibold">Convert</h3>
               <p className="text-sm text-orange-100">
-                Click convert to run the OMR model on your uploaded measure.
-                The generated MusicXML will appear below and can be downloaded.
+                Click convert to read your uploaded sheet music. The score
+                appears below the upload, and the MusicXML file can be
+                downloaded for MuseScore or other notation software.
               </p>
 
-              {/* MusicXML text preview */}
-              <div className="mt-2 rounded-2xl bg-white/95 p-3 text-left text-xs text-slate-800 shadow-inner max-h-72 overflow-auto whitespace-pre-wrap font-mono">
-                {musicXml
-                  ? musicXml
-                  : " "}
-              </div>
+              {/* Raw MusicXML, on request */}
+              {musicXml && (
+                <button
+                  type="button"
+                  className="text-xs underline text-orange-50 hover:text-white"
+                  onClick={() => setShowXml((v) => !v)}
+                >
+                  {showXml ? "Hide MusicXML" : "Show MusicXML"}
+                </button>
+              )}
+              {musicXml && showXml && (
+                <div className="mt-2 rounded-2xl bg-white/95 p-3 text-left text-xs text-slate-800 shadow-inner max-h-72 overflow-auto whitespace-pre-wrap font-mono">
+                  {musicXml}
+                </div>
+              )}
 
               {/* Buttons */}
               <div className="mt-4 flex gap-3">
@@ -207,6 +220,31 @@ const Index = () => {
             </div>
           </div>
         </section>
+
+        {/* Rendered result, full width so a whole page of music fits */}
+        {musicXml && (
+          <section className="rounded-3xl border border-orange-100 bg-white p-6 shadow-sm space-y-3">
+            <h3 className="font-semibold">Your score</h3>
+            <p className="text-sm text-slate-600">
+              {pageInfo(musicXml) ? `Full page: ${pageInfo(musicXml)}. ` : ""}
+              Compare it with your image above. Open the downloaded file in
+              MuseScore to edit or play it.
+            </p>
+            {reviewNotes(musicXml).length > 0 && (
+              <details className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                <summary className="cursor-pointer font-medium">
+                  {reviewNotes(musicXml).length} thing(s) to double-check
+                </summary>
+                <ul className="mt-2 list-disc pl-5 space-y-1">
+                  {reviewNotes(musicXml).map((n, i) => (
+                    <li key={i}>{n}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <ScorePreview xml={musicXml} />
+          </section>
+        )}
       </main>
     </div>
   );

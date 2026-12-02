@@ -75,6 +75,21 @@ def find_lines(img_bgr):
     return crops, len(staves)
 
 
+CLEF_NAME = {"G2": "treble", "F4": "bass", "C3": "alto", "C4": "tenor", "C1": "soprano", "G1": "French violin",
+             "C2": "mezzo-soprano", "C5": "baritone", "F3": "baritone"}
+
+
+def human(tok):
+    """Header token -> words a musician reads in the review list ('clef-F4' -> 'bass clef')."""
+    if tok.startswith("clef-"):
+        return f"{CLEF_NAME.get(tok[5:], tok[5:])} clef"
+    if tok.startswith("keySignature-"):
+        k = tok[13:]
+        return f"{k[:-1]} {'major' if k.endswith('M') else 'minor'}"
+    t = tok.split("-", 1)[1]
+    return {"C": "common time", "C/": "cut time"}.get(t, f"{t} time")
+
+
 def _kind(tok):
     return next(h for h in HEADER if tok.startswith(h))
 
@@ -95,11 +110,11 @@ def join_lines(lines):
                 cur[k] = v
                 out.append(v)
             elif cur[k] != v:
-                flags.append(f"line {n}: read {v} but the page started with {cur[k]}; kept {cur[k]}")
+                flags.append(f"line {n} seemed to show {human(v)}, kept {human(cur[k])} from the first line")
             j += 1
         body = [t for t in toks[j:] if not t.startswith(HEADER)]
         if len(body) < len(toks) - j:
-            flags.append(f"line {n}: clef/key/time change mid-line ignored")
+            flags.append(f"line {n} seemed to change clef, key or time mid-line, ignored")
         if not any(t.startswith("n:") or t == "r" for t in body):
             continue
         out += body
