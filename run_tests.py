@@ -61,7 +61,7 @@ def main():
         results["system"] = run("system", [py, "-m", "pytest", "tests/system", "-q", "-rs"], env)
         npm = shutil.which("npm")
         if npm:
-            results["frontend"] = run("frontend", [npm, "run", "build"])
+            results["frontend"] = (run("frontend", [npm, "test"]) and run("frontend", [npm, "run", "build"]))
         else:
             print("\n=== frontend: SKIP (npm not installed)")
     if a.live:

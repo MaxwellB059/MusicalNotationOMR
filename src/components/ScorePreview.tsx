@@ -1,6 +1,8 @@
 // Draws the returned MusicXML as sheet music (OpenSheetMusicDisplay, BSD-3), so the result can be checked
 // against the uploaded photo at a glance. OSMD is loaded on first use to keep the initial page light.
 import { useEffect, useRef, useState } from "react";
+import type { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
+import { ScorePlayer } from "@/components/ScorePlayer";
 
 const allNotes = (xml: string): string[] => {
   // The backend writes what it noticed into a <!-- needs-review: a; b; c --> comment.
@@ -21,10 +23,12 @@ interface ScorePreviewProps {
 export const ScorePreview = ({ xml }: ScorePreviewProps) => {
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [osmd, setOsmd] = useState<OpenSheetMusicDisplay | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setState("loading");
+    setOsmd(null);
     (async () => {
       try {
         const { OpenSheetMusicDisplay } = await import("opensheetmusicdisplay");
@@ -36,10 +40,13 @@ export const ScorePreview = ({ xml }: ScorePreviewProps) => {
           drawTitle: false,
           drawPartNames: false,
           drawingParameters: "compacttight",
+          // the playback cursor: a translucent orange bar over the note being played
+          cursorsOptions: [{ type: 0, color: "#f97316", alpha: 0.45, follow: true }],
         });
         await osmd.load(xml);
         if (cancelled) return;
         osmd.render();
+        setOsmd(osmd);
         setState("ready");
       } catch (err) {
         console.error("score preview failed", err);
@@ -59,7 +66,12 @@ export const ScorePreview = ({ xml }: ScorePreviewProps) => {
           The score could not be drawn here, but the MusicXML file is still available to download.
         </p>
       )}
-      <div ref={host} className="w-full overflow-x-auto" aria-label="Rendered sheet music" />
+      {state === "ready" && (
+        <div className="mb-3">
+          <ScorePlayer xml={xml} osmd={osmd} />
+        </div>
+      )}
+      <div ref={host} className="relative isolate w-full overflow-x-auto" aria-label="Rendered sheet music" />
     </div>
   );
 };

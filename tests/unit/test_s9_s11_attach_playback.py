@@ -65,3 +65,16 @@ def test_playback_midi_numbers_are_exact(tmp_path):
     assert sum(q for _, q in got) == 4.0                               # duration equals the measure
     out = playback.musicxml_to_midi(xml, tmp_path / "a.mid")
     assert out.exists() and out.stat().st_size > 20
+
+
+def test_browser_player_fixtures_match_the_server():
+    """src/lib/playback.test.ts checks the browser player against these files; this checks they still say what
+    omr/playback.py says, so browser playback and the server's MIDI cannot drift apart."""
+    import json
+    from pathlib import Path
+    d = Path(__file__).resolve().parents[1] / "fixtures" / "playback"
+    files = sorted(d.glob("*.musicxml"))
+    assert len(files) >= 3
+    for f in files:
+        want = json.loads(f.with_name(f.name.replace(".musicxml", ".expected.json")).read_text(encoding="utf-8"))
+        assert [[m, q] for m, q in playback.notes_from_musicxml(f.read_text(encoding="utf-8"))] == want, f.name

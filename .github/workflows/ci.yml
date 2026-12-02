@@ -19,6 +19,17 @@ jobs:
         run: "! git grep -nE 'mongodb(\\+srv)?://[^ ]*:[^ ]*@' -- . ':!PLAN.md' ':!TRAINING_RUNBOOK.md'"
       - name: Unit tests
         run: pytest tests/unit tests/system -q -rs
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Player matches omr/playback.py, then build
+        run: npm test && npm run build
   docker:
     runs-on: ubuntu-latest
     steps:

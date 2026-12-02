@@ -136,6 +136,18 @@ def test_frontend_draws_the_returned_score():
     assert "<ScorePreview xml={musicXml} />" in page and "reviewNotes(musicXml)" in page
 
 
+def test_frontend_plays_the_score_with_self_hosted_samples():
+    """Playback uses Tone.js with piano samples served by our own site (no third-party CDN at runtime)."""
+    player = (ROOT / "src" / "components" / "ScorePlayer.tsx").read_text(encoding="utf-8")
+    assert 'await import("tone")' in player and "import.meta.env.BASE_URL}samples/piano/" in player
+    import re
+    names = re.findall(r'"([A-G]s?\d)"', player[player.index("SAMPLES"):player.index("];")])
+    assert len(names) == 22 and all((ROOT / "public" / "samples" / "piano" / f"{n}.mp3").exists() for n in names)
+    assert "COPY public ./public" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    # Tailwind's img { height: auto } squashes the OSMD cursor to 1px unless its height attribute is re-applied
+    assert 'getAttribute("height")' in player and "sizeCursor(osmd)" in player
+
+
 # ---------- live (opt-in) ----------
 
 @pytest.mark.skipif(not os.environ.get("MONGODB_URI"), reason="MONGODB_URI not set")
