@@ -63,10 +63,18 @@ def make_sample(sid, out_root, rng, final_barline=True):
     return folder
 
 
-def build(n, seed, out_root, final_barline=True):
-    rng = random.Random(seed)
+def build(n, seed, out_root, final_barline=True, checkpoint=None, every=25):
+    """Render n lines. Each line's choices come from its own seeded RNG, so a restarted build skips the
+    lines already on disk and produces exactly what an uninterrupted build would have.
+    checkpoint(): called every `every` lines (Modal commits its Volume so preemption loses little)."""
     Path(out_root).mkdir(parents=True, exist_ok=True)
-    return [make_sample(seed * 1_000_000 + i, out_root, rng, final_barline) for i in range(n)]
+    folders = []
+    for i in range(n):
+        sid = seed * 1_000_000 + i
+        folders.append(make_sample(sid, out_root, random.Random(sid), final_barline))
+        if checkpoint and (i + 1) % every == 0:
+            checkpoint()
+    return folders
 
 
 if __name__ == "__main__":

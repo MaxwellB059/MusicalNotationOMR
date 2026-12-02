@@ -80,3 +80,11 @@ def test_modal_steps_are_orchestrated_in_the_cloud_not_on_the_laptop():
     assert "train.remote(" not in local and "make_synth" not in local
     cloud = src[src.index("def pipeline("):src.index("def print_report(")]
     assert "train.remote(" in cloud and "make_synth.starmap(" in cloud
+
+
+def test_synth_only_entrypoint_is_cloud_orchestrated_and_checkpointed():
+    src = (ROOT / "tools" / "modal_train.py").read_text(encoding="utf-8")
+    entry = src[src.index("def synth_only("):]
+    assert "synth_all.spawn(" in entry and "make_synth" not in entry
+    shard = src[src.index("def make_synth("):src.index("def synth_all(")]
+    assert "checkpoint=vol.commit" in shard and "/tmp/shard" not in shard

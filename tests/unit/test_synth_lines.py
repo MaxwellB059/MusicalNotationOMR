@@ -51,3 +51,19 @@ def test_make_sample_writes_primus_layout_the_loader_reads(tmp_path):
     items, dropped = D.list_samples(tmp_path)
     assert len(items) == 1 and dropped == 0 and items[0][2] and items[0][3]
     assert D.load_image(items[0][3]).shape[0] == D.HEIGHT
+
+
+@pytest.mark.skipif(not Path(synth.LILYPOND).exists(), reason="needs LilyPond")
+def test_build_resumes_after_interruption_with_identical_output(tmp_path):
+    """A preempted shard restarts: lines on disk are skipped and the rest match an uninterrupted build."""
+    full = tmp_path / "full"
+    synth_lines.build(3, seed=9, out_root=full)
+    part = tmp_path / "part"
+    synth_lines.build(1, seed=9, out_root=part)                  # "preempted" after one line
+    commits = []
+    synth_lines.build(3, seed=9, out_root=part, checkpoint=lambda: commits.append(1), every=2)
+    names = sorted(p.name for p in full.iterdir())
+    assert names == sorted(p.name for p in part.iterdir()) and len(names) == 3
+    for n in names:
+        assert (full / n / f"{n}.semantic").read_text() == (part / n / f"{n}.semantic").read_text()
+    assert commits == [1]                                        # every=2 over 3 lines -> one checkpoint
