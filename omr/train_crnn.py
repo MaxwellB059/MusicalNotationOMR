@@ -82,6 +82,8 @@ def main(argv=None, epoch_hook=None):
     import tensorflow as tf
     from . import crnn
     tf.random.set_seed(cfg["seed"])
+    import cv2
+    cv2.setNumThreads(1)       # loader threads each spawning OpenCV threads -> heavy oversubscription
     print("GPUs:", tf.config.list_physical_devices("GPU"), flush=True)
 
     roots = cfg["data_root"] if isinstance(cfg["data_root"], list) else [cfg["data_root"]]
@@ -140,9 +142,17 @@ def main(argv=None, epoch_hook=None):
                 self.model.stop_training = True
 
     if not prog.done(cfg["epochs"]):
+        cache = None
+        if cfg.get("preload"):
+            t0 = __import__("time").time()
+            cache = D.preload([p for it in split["train"] + split["val"] for p in (it[2], it[3])],
+                              workers=cfg.get("preload_workers", 16))
+            mb = sum(a.nbytes for a in cache.values()) / 2**20
+            print(f"preloaded {len(cache)} images ({mb:.0f} MB) in {__import__('time').time() - t0:.0f}s", flush=True)
         tr = crnn.as_sequence(crnn.Batches(split["train"], vocab, cfg["batch_size"], True, max_len,
-                                           cfg["seed"] + prog.epoch))
-        va = crnn.as_sequence(crnn.Batches(split["val"], vocab, cfg["batch_size"], False, max_len, cfg["seed"]))
+                                           cfg["seed"] + prog.epoch, cache=cache))
+        va = crnn.as_sequence(crnn.Batches(split["val"], vocab, cfg["batch_size"], False, max_len, cfg["seed"],
+                                           cache=cache))
         train_m.fit(tr, validation_data=va, epochs=cfg["epochs"], initial_epoch=prog.epoch, verbose=2,
                     callbacks=[Save()], workers=cfg.get("workers", 1), max_queue_size=cfg.get("queue", 10),
                     use_multiprocessing=False)

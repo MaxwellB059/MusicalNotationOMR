@@ -52,8 +52,9 @@ def build_models(vocab_size, max_label_len):
 class Batches:
     """Keras Sequence: variable-width images + padded token ids + CTC lengths."""
 
-    def __init__(self, items, vocab, batch_size, train, max_len, seed=0):
+    def __init__(self, items, vocab, batch_size, train, max_len, seed=0, cache=None):
         self.items, self.vocab, self.bs, self.train, self.max_len = items, vocab, batch_size, train, max_len
+        self.cache = cache                                # D.preload() output: skip per-epoch decode
         self.index = {t: i for i, t in enumerate(vocab)}
         self.rng = np.random.default_rng(seed)
         self.pyrng = __import__("random").Random(seed)
@@ -70,7 +71,7 @@ class Batches:
 
     def __getitem__(self, i):
         chunk = self.entries[i * self.bs:(i + 1) * self.bs]
-        imgs = [D.load_image(p, augment=self.train, rng=self.pyrng) for _, p in chunk]
+        imgs = [D.load_image(p, augment=self.train, rng=self.pyrng, cache=self.cache) for _, p in chunk]
         x, widths = D.pad_batch(imgs)
         labels = np.zeros((len(chunk), self.max_len), np.float32)
         ll = np.zeros((len(chunk), 1), np.int64)
