@@ -32,7 +32,8 @@ jobs:
       - name: Container starts and /health answers
         run: |
           docker run -d --name api -p 8000:8000 secundo-api
-          for i in $(seq 1 60); do curl -fs localhost:8000/health && exit 0; sleep 2; done
+          for i in $(seq 1 60); do curl -fs localhost:8000/health && break; sleep 2; done
+          curl -fs localhost:8000/ | grep -q '<div id="root">' && echo 'site served' && exit 0
           docker logs api; exit 1
       - name: Container reads a real line (catches missing production dependencies)
         run: |
