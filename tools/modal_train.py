@@ -127,20 +127,33 @@ def primus_barline_rate(n: int = 3000):
 @app.function(image=image, volumes={VOL_PATH: vol}, cpu=2, memory=4096, timeout=3 * 3600,
               retries=modal.Retries(max_retries=2))
 def make_synth(shard: int, n: int, smoke: bool, final_barline: bool):
-    """Render one shard of LilyPond lines and store it as a tarball in the Volume (skipped if present)."""
+    """Render one shard of LilyPond lines and store it as a tarball in the Volume (skipped if present).
+    Lines are written straight into the Volume and committed every 25, so a preempted shard resumes
+    where it stopped instead of starting over (preemptions reset 500-line shards for hours on 2026-12-01)."""
     import sys
     sys.path.insert(0, REPO)
     out = Path(synth_dir(smoke)) / f"shard_{shard:03d}.tgz"
     if out.exists():
         return f"{out.name}: already there"
     from omr import synth_lines
-    work = Path(f"/tmp/shard{shard}")
-    folders = synth_lines.build(n, seed=100 + shard, out_root=work / "Corpus", final_barline=final_barline)
+    work = Path(synth_dir(smoke) + "_work") / f"shard{shard:03d}"
+    folders = synth_lines.build(n, seed=100 + shard, out_root=work / "Corpus", final_barline=final_barline,
+                                checkpoint=vol.commit)
     out.parent.mkdir(parents=True, exist_ok=True)
     sh(["tar", "-czf", str(out) + ".part", "-C", str(work), "Corpus"], cwd="/", tail=300)
     Path(str(out) + ".part").rename(out)
     vol.commit()
     return f"{out.name}: {len(folders)} lines"
+
+
+@app.function(image=image, volumes={VOL_PATH: vol}, timeout=24 * 3600)
+def synth_all(synth_shards: int = 40, synth_per_shard: int = 500, smoke: bool = False):
+    """Generate every missing shard (cloud-orchestrated, safe to close the laptop). Lets shards finish
+    while a training run that already loaded its data keeps going; the next run picks them up."""
+    done = [msg for msg in make_synth.starmap([(k, synth_per_shard, smoke, True) for k in range(synth_shards)])]
+    for msg in done:
+        print(" ", msg, flush=True)
+    return done
 
 
 @app.function(image=image, gpu=GPU, cpu=8, memory=16384, volumes={VOL_PATH: vol},
@@ -226,3 +239,12 @@ def main(smoke: bool = False, download_only: bool = False, synth_shards: int = -
           "\n(safe to close this terminal when run with --detach; the report is also saved to runs/report.json)",
           flush=True)
     print_report(call.get(), smoke)
+
+
+@app.local_entrypoint()
+def synth_only(synth_shards: int = 40, synth_per_shard: int = 500):
+    """modal run --detach tools/modal_train.py::synth_only  -> finish the LilyPond shards only."""
+    call = synth_all.spawn(synth_shards=synth_shards, synth_per_shard=synth_per_shard)
+    print("synth generation started in the cloud:", call.object_id, flush=True)
+    for msg in call.get():
+        print(" ", msg)
