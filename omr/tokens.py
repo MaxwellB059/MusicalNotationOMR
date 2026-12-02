@@ -77,8 +77,9 @@ def tokens_to_measures(tokens):
     return measures, clef, fifths, time, flags
 
 
-def tokens_to_musicxml(tokens):
+def tokens_to_musicxml(tokens, extra_flags=()):
     measures, clef, fifths, (beats, beat_type), flags = tokens_to_measures(tokens)
+    flags = list(extra_flags) + flags
     if not measures:
         raise ValueError("no notes or rests in the predicted sequence")
     return musicxml.build_musicxml(measures, clef, fifths, beats, beat_type, flags=flags)

@@ -43,19 +43,32 @@ def _prf(tp, n_pred, n_true):
     return p, r, f
 
 
+def aligned_pairs(sm):
+    """(pred index, truth index) pairs from a SequenceMatcher: matching runs pair one to one, and a substituted
+    run pairs position by position (a misread note is still compared with the note it replaced); extra or
+    missing events pair with nothing."""
+    pairs = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag in ("equal", "replace"):
+            pairs += list(zip(range(i1, i2), range(j1, j2)))
+    return pairs
+
+
 def score(pred, truth):
     """Compare two extract() dicts. Returns a flat metrics dict (all values 0..1)."""
     pe, te = pred["events"], truth["events"]
     sm = SequenceMatcher(a=pe, b=te, autojunk=False)
     matched = sum(b.size for b in sm.get_matching_blocks())
     p, r, f = _prf(matched, len(pe), len(te))
-    # position-aligned accuracies over the overlapping prefix length
-    n = min(len(pe), len(te))
+    # Accuracies over ALIGNED pairs (2026-12-02). They used to compare position i with position i, so one
+    # missed note made every later note count as wrong: a full page with 91/92 notes read scored pitch 0.25.
+    pairs = aligned_pairs(sm)
     denom = max(len(te), 1)
-    pitch_ok = sum(1 for i in range(n) if pe[i][0] == te[i][0] and pe[i][1] == te[i][1])
-    dur_ok = sum(1 for i in range(n) if abs(pe[i][2] - te[i][2]) < 1e-6)
-    rest_true = [i for i, e in enumerate(te) if e[0] == "rest"]
-    rest_ok = sum(1 for i in rest_true if i < len(pe) and pe[i][0] == "rest")
+    pitch_ok = sum(1 for i, j in pairs if pe[i][0] == te[j][0] and pe[i][1] == te[j][1])
+    dur_ok = sum(1 for i, j in pairs if abs(pe[i][2] - te[j][2]) < 1e-6)
+    rest_true = [j for j, e in enumerate(te) if e[0] == "rest"]
+    pred_of = {j: i for i, j in pairs}
+    rest_ok = sum(1 for j in rest_true if j in pred_of and pe[pred_of[j]][0] == "rest")
     return {
         "note_precision": p, "note_recall": r, "note_f1": f,
         "pitch_acc": pitch_ok / denom,

@@ -1,6 +1,7 @@
 """One entry point for 'image in, MusicXML out' (PLAN.md S7/S8).
 
 Order of preference:
+  0. a page (2+ staves): omr.page finds each staff and the CRNN reads them top to bottom
   1. the trained CRNN (runs/crnn/best.onnx via onnxruntime, else best.keras via TensorFlow) -> reads real images
   2. the geometry pipeline (omr.assemble) with the interim classifier -> clean renders only
   3. the original single-note model, handled by omr_server.recognize (kept for backward compatibility)
@@ -72,6 +73,11 @@ def recognize(img_bgr, reader=None):
     if reader is None and crnn_available():
         _reader = _reader or CrnnReader()
         reader = _reader
+    if reader is not None:
+        from . import page
+        xml = page.read_page(img_bgr, reader)          # 2+ staves -> read each, top to bottom
+        if xml is not None:
+            return xml
     if reader is not None and looks_like_a_line(img_bgr):
         toks = reader.tokens(img_bgr)
         # Every training line starts with a clef. No clef read -> not a full line: don't trust the notes.

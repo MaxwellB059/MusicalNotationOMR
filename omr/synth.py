@@ -102,7 +102,18 @@ def to_lilypond(events, meta):
     return header + staff
 
 
-def render_png(ly_text, out_stem, dpi=150):
+def to_lilypond_page(events, meta, title=None):
+    """Same music as to_lilypond, engraved as a normal page: LilyPond breaks it into lines (each later line
+    reprints clef and key), with an optional title and bar numbers, like printed sheet music."""
+    ly = to_lilypond(events, meta)
+    bs = chr(92)
+    ly = ly.replace(f"line-width = 160{bs}mm", f"line-width = 170{bs}mm").replace(" page-breaking = #ly:one-line-breaking", "")
+    if title:
+        ly = ly.replace(f"{bs}score {{", f'{bs}header {{ title = "{title}" composer = "Secundo test" }}\n{bs}score {{', 1)
+    return ly
+
+
+def render_png(ly_text, out_stem, dpi=150, crop=True):
     out_stem = Path(out_stem)
     # Render in a private temp dir, then copy results in: cloud-synced folders (Dropbox) lock
     # files mid-write, which broke in-place rename. LilyPond also exits non-zero on some
@@ -111,8 +122,8 @@ def render_png(ly_text, out_stem, dpi=150):
         ly = Path(tmp) / "s.ly"
         ly.write_text(ly_text, encoding="utf-8")
         for attempt in range(4):          # LilyPond fails transiently now and then (empty stderr)
-            proc = subprocess.run([LILYPOND, "--png", "-dresolution=%d" % dpi, "-dno-point-and-click",
-                                   "-dcrop", "-o", str(Path(tmp) / "s"), str(ly)],
+            proc = subprocess.run([LILYPOND, "--png", "-dresolution=%d" % dpi, "-dno-point-and-click"]
+                                  + (["-dcrop"] if crop else []) + ["-o", str(Path(tmp) / "s"), str(ly)],
                                   capture_output=True, text=True, timeout=120)
             produced = Path(tmp) / "s.cropped.png"
             if not produced.exists():

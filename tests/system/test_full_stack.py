@@ -88,6 +88,22 @@ def test_server_reads_unseen_lines_with_the_crnn(client, sem, kind):
     assert s["note_f1"] >= (0.9 if kind == "clean" else 0.8), s
 
 
+PAGES = sorted((ROOT / "tests" / "fixtures" / "crnn_page").glob("*/*.semantic"))
+
+
+@pytest.mark.parametrize("sem", PAGES, ids=lambda p: p.parent.name)
+@pytest.mark.parametrize("kind", ["clean", "photo"])
+def test_server_reads_a_full_page(client, sem, kind):
+    """A whole LilyPond page (title, 3-5 lines, bar numbers, clef/key reprinted per line) the model never saw."""
+    from omr import primus, score as sc
+    img = sem.with_suffix(".png") if kind == "clean" else sem.with_name(sem.stem + "_photo.jpg")
+    r = post(client, img, name=img.name)
+    assert r.status_code == 200, r.text[:300]
+    s = sc.score(sc.extract(r.text), primus.parse_semantic(sem.read_text(encoding="utf-8")))
+    assert s["clef_ok"] == 1.0 and s["key_ok"] == 1.0 and s["time_ok"] == 1.0, s
+    assert s["note_f1"] >= 0.9 and s["pitch_acc"] >= 0.9, s
+
+
 def test_bad_upload_is_400(client):
     assert post(client, b"not an image").status_code == 400
 
