@@ -75,3 +75,21 @@ export function sounds(steps: Step[]): Sound[] {
 }
 
 export const secondsPerBeat = (bpm: number) => 60 / bpm;
+
+export interface Plan {
+  notes: { midi: number; at: number; seconds: number }[]; // when each sound starts and how long it lasts (seconds)
+  cursorMoves: number[]; // when the cursor steps to the next note or rest (seconds)
+  end: number; // when the last note or rest finishes (seconds)
+}
+
+/** Everything the player puts on the Transport, in seconds from Play. */
+export function schedule(steps: Step[], bpm: number): Plan {
+  const spb = secondsPerBeat(bpm);
+  const starts = stepStarts(steps);
+  const last = steps.length - 1;
+  return {
+    notes: sounds(steps).map((s) => ({ midi: s.midi, at: s.startBeats * spb, seconds: s.beats * spb })),
+    cursorMoves: starts.slice(1).map((b) => b * spb),
+    end: last < 0 ? 0 : (starts[last] + steps[last].beats) * spb,
+  };
+}

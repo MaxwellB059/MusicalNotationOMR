@@ -40,6 +40,9 @@ export const ScorePreview = ({ xml }: ScorePreviewProps) => {
           drawTitle: false,
           drawPartNames: false,
           drawingParameters: "compacttight",
+          // The reader outputs no beams (PrIMuS semantic tokens have none), so let OSMD join eighths and
+          // shorter notes beat by beat, as engraved music does. Display only: the MusicXML file is unchanged.
+          autoBeam: true,
           // the playback cursor: a translucent orange bar over the note being played
           cursorsOptions: [{ type: 0, color: "#f97316", alpha: 0.45, follow: true }],
         });

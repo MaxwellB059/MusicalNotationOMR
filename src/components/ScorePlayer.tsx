@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
 import { Button } from "@/components/ui/button";
-import { parseMusicXml, secondsPerBeat, sounds, stepStarts } from "@/lib/playback";
+import { parseMusicXml, schedule } from "@/lib/playback";
 
 // One sample every minor third; Tone.js pitch-shifts the notes in between.
 const SAMPLES = ["A1", "C2", "Ds2", "Fs2", "A2", "C3", "Ds3", "Fs3", "A3", "C4", "Ds4", "Fs4", "A4", "C5", "Ds5",
@@ -41,10 +41,15 @@ export const ScorePlayer = ({ xml, osmd }: ScorePlayerProps) => {
   const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
   const timers = useRef<number[]>([]);
 
+  // Everything (notes, cursor moves, the end) goes on Tone's Transport, so Stop can cancel what is still queued.
+  // Scheduling straight on the audio clock could not be undone: Stop silenced the cursor but the music played on.
   const stop = () => {
-    timers.current.forEach((t) => window.clearTimeout(t));
-    timers.current = [];
-    tonePromise?.then(({ piano }) => piano.releaseAll());
+    tonePromise?.then(({ Tone, piano }) => {
+      const transport = Tone.getTransport();
+      transport.stop();
+      transport.cancel(0);
+      piano.releaseAll();
+    });
     osmd?.cursor?.hide();
     setState("idle");
   };
@@ -61,24 +66,30 @@ export const ScorePlayer = ({ xml, osmd }: ScorePlayerProps) => {
     setState("loading");
     const { Tone, piano } = await loadPiano();
     await Tone.start(); // browsers only allow audio after a click
-    const spb = secondsPerBeat(bpm);
-    const t0 = Tone.now() + 0.15;
-    for (const s of sounds(steps)) {
-      piano.triggerAttackRelease(Tone.Frequency(s.midi, "midi").toNote(), s.beats * spb, t0 + s.startBeats * spb);
+    const transport = Tone.getTransport();
+    transport.stop();
+    transport.cancel(0);
+    transport.position = 0;
+    const draw = Tone.getDraw();
+    const plan = schedule(steps, bpm);
+    for (const n of plan.notes) {
+      transport.schedule((time) => {
+        piano.triggerAttackRelease(Tone.Frequency(n.midi, "midi").toNote(), n.seconds, time);
+      }, n.at);
     }
     if (osmd?.cursor) {
       osmd.cursor.reset();
       osmd.cursor.show();
       sizeCursor(osmd);
-      stepStarts(steps).forEach((start, i) => {
-        if (i > 0) timers.current.push(window.setTimeout(() => {
+      for (const at of plan.cursorMoves) {
+        transport.schedule((time) => draw.schedule(() => {
           osmd.cursor.next();
           sizeCursor(osmd);
-        }, 150 + start * spb * 1000));
-      });
+        }, time), at);
+      }
     }
-    const total = stepStarts(steps).at(-1)! + steps.at(-1)!.beats;
-    timers.current.push(window.setTimeout(stop, 150 + total * spb * 1000 + 500));
+    transport.schedule((time) => draw.schedule(stop, time), plan.end + 0.5);
+    transport.start("+0.1");
     setState("playing");
   };
 
