@@ -25,22 +25,51 @@ def straighten(gray, max_deg=10.0):
     return gray, angle
 
 
+STRIP = (0.3, 0.7)        # staves are located in the middle of the page width, see find_staves
+
+
+def find_staves(gray):
+    """Staves located in the middle strip of the page. On a photo the page bends, so staff lines are not quite
+    horizontal or parallel; across the full width they smear over several rows and whole staves were missed
+    (1 of 3 found on a perspective-warped practice page). Across 40% of the width they stay sharp: all staves
+    found on 36/36 test pages. y positions are valid for the full page; x extents are not (see _line_crop)."""
+    w = gray.shape[1]
+    return S.detect_staves(P.binarize(gray[:, int(w * STRIP[0]):int(w * STRIP[1])]))
+
+
+def _line_crop(gray, st, y_lo, y_hi):
+    """Crop one staff like a training line: straighten its own band first (a bent photo needs a different
+    angle per staff), then re-find the staff at full width for exact extents."""
+    h, w = gray.shape
+    tilt = 0.03 * w                                   # up to ~1.7 degrees of residual tilt across the page
+    b0, b1 = max(int(max(st.top - PAD_SPACES * st.space - tilt, y_lo)), 0), min(int(min(st.bottom + PAD_SPACES * st.space + tilt, y_hi)), h)
+    band = gray[b0:b1]
+    angle = P.estimate_skew(P.binarize(band), max_deg=4.0) if band.size else 0.0
+    if abs(angle) >= 0.1:
+        band = P.rotate_keep(band, angle, fill=int(np.median(band)))
+    found = S.detect_staves(P.binarize(band))
+    centre = (st.top + st.bottom) / 2 - b0 + (band.shape[0] - (b1 - b0)) / 2
+    if found:
+        st = min(found, key=lambda s: abs((s.top + s.bottom) / 2 - centre))
+        x0, x1 = st.x0 - SIDE_SPACES * st.space, st.x1 + SIDE_SPACES * st.space
+    else:                                             # keep the strip's rows, full width
+        st = S.Staff(lines=[v - b0 for v in st.lines], space=st.space, thickness=st.thickness)
+        x0, x1 = 0, band.shape[1]
+    pad = PAD_SPACES * st.space
+    bh, bw = band.shape
+    y0, y1 = max(int(st.top - pad), 0), min(int(np.ceil(st.bottom + pad)), bh)
+    return band[y0:y1, max(int(x0), 0):min(int(np.ceil(x1)), bw)]
+
+
 def find_lines(img_bgr):
     """(list of BGR crops, one per staff, top to bottom; staves found). Crops that aren't line-shaped are dropped."""
     gray, _ = straighten(P.to_gray(img_bgr))
-    staves = S.detect_staves(P.binarize(gray))
-    h, w = gray.shape
+    staves = find_staves(gray)
     crops = []
     for i, st in enumerate(staves):
-        pad = PAD_SPACES * st.space
-        y0, y1 = st.top - pad, st.bottom + pad
-        if i > 0:
-            y0 = max(y0, (staves[i - 1].bottom + st.top) / 2)
-        if i + 1 < len(staves):
-            y1 = min(y1, (st.bottom + staves[i + 1].top) / 2)
-        x0, x1 = st.x0 - SIDE_SPACES * st.space, st.x1 + SIDE_SPACES * st.space
-        y0, y1, x0, x1 = max(int(y0), 0), min(int(np.ceil(y1)), h), max(int(x0), 0), min(int(np.ceil(x1)), w)
-        crop = gray[y0:y1, x0:x1]
+        y_lo = (staves[i - 1].bottom + st.top) / 2 if i > 0 else 0               # never reach into a neighbour
+        y_hi = (st.bottom + staves[i + 1].top) / 2 if i + 1 < len(staves) else gray.shape[0]
+        crop = _line_crop(gray, st, y_lo, y_hi)
         if crop.size and crop.shape[1] >= MIN_LINE_ASPECT * crop.shape[0]:
             crops.append(cv2.cvtColor(crop, cv2.COLOR_GRAY2BGR))
     return crops, len(staves)

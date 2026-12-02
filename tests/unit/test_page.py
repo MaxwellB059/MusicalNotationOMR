@@ -69,3 +69,18 @@ def test_scorer_aligns_before_comparing_pitches():
     assert s["pitch_acc"] == 19 / 20 and s["duration_acc"] == 19 / 20
     wrong = dict(truth, events=[("note", 61, 1.0)] + truth["events"][1:])     # a misread note still counts once
     assert score.score(wrong, truth)["pitch_acc"] == 19 / 20
+
+
+def test_bent_photo_page_finds_every_staff():
+    """A perspective-warped photo-like page: full-width detection found 1 of its 3 staves (lines not quite
+    horizontal or parallel). Locating staves in the middle strip and straightening each band finds all 3."""
+    from pathlib import Path
+    from omr import preprocess as P, staff as S
+    f = Path(__file__).resolve().parents[1] / "fixtures" / "crnn_page" / "practice2" / "practice2_photo.jpg"
+    img = cv2.imread(str(f))
+    gray, _ = page.straighten(P.to_gray(img))
+    assert len(S.detect_staves(P.binarize(gray))) < 3                      # the old full-width way misses some
+    crops, found = page.find_lines(img)
+    assert found == 3 and len(crops) == 3
+    for c in crops:
+        assert c.shape[1] >= page.MIN_LINE_ASPECT * c.shape[0]
