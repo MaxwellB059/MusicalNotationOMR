@@ -20,6 +20,8 @@ def tokens_to_measures(tokens):
             code = t[5:]
             if code in CLEF:
                 clef = CLEF[code]
+            elif len(code) == 2 and code[0] in "GFC" and code[1] in "12345":
+                clef = code                          # soprano C1, French violin G1, baritone F3, ...
             else:
                 flags.append(f"clef {code} not supported, assuming treble")
             i += 1

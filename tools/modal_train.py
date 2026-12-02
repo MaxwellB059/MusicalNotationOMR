@@ -146,6 +146,32 @@ def make_synth(shard: int, n: int, smoke: bool, final_barline: bool):
     return f"{out.name}: {len(folders)} lines"
 
 
+@app.function(image=image, volumes={VOL_PATH: vol}, cpu=8, memory=16384, timeout=3 * 3600)
+def evaluate(n: int = 500):
+    """CPU-only app-path benchmark on held-out TEST pieces (CRNN vs geometry); results into runs/crnn."""
+    import os
+    import sys
+    sys.path.insert(0, REPO)
+    os.chdir(REPO)
+    corpus = unpack()[0]
+    out = f"{VOL_PATH}/runs/crnn"
+    env = dict(os.environ, OMR_CRNN_DIR=out, CUDA_VISIBLE_DEVICES="-1")
+    report = {}
+    for name, extra in (("crnn", []), ("geometry", ["--pipeline", "geometry"])):
+        code, txt = sh([sys.executable, "tools/eval_primus.py", "--root", corpus, "--n", str(n), "--split", "test",
+                        "--out", f"{out}/primus_{name}.json"] + extra, check=False, env=env, tail=2500)
+        report[name] = txt[-1500:] if code == 0 else f"FAILED: {txt[-800:]}"
+    vol.commit()
+    return report
+
+
+@app.local_entrypoint()
+def eval_only(n: int = 500):
+    """modal run tools/modal_train.py::eval_only  -> re-score the trained CRNN on held-out test pieces."""
+    for k, v in evaluate.remote(n=n).items():
+        print(f"\n--- {k} ---\n{v}")
+
+
 @app.function(image=image, volumes={VOL_PATH: vol}, timeout=24 * 3600)
 def synth_all(synth_shards: int = 40, synth_per_shard: int = 500, smoke: bool = False):
     """Generate every missing shard (cloud-orchestrated, safe to close the laptop). Lets shards finish

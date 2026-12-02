@@ -11,6 +11,16 @@ DUR = {"whole": 16, "half": 8, "quarter": 4, "eighth": 2, "16th": 1, "32nd": 0.5
 CLEF_XML = {"treble": ("G", 2), "bass": ("F", 4), "alto": ("C", 3), "tenor": ("C", 4)}
 
 
+def clef_sign_line(clef):
+    """A clef name ('treble') or a sign+line code ('C1' soprano, 'G1' French violin, 'F3'...) -> (sign, line).
+    Early music in PrIMuS uses C clefs on every line; mapping them to treble put every note at the wrong pitch."""
+    if clef in CLEF_XML:
+        return CLEF_XML[clef]
+    if len(clef) == 2 and clef[0] in "GFC" and clef[1] in "12345":
+        return clef[0], int(clef[1])
+    raise ValueError(f"unknown clef {clef!r}")
+
+
 def parse_pitch(name):
     """'C#4' -> ('C', 1, 4); 'Bb3' -> ('B', -1, 3)."""
     step = name[0]
@@ -46,7 +56,7 @@ def build_musicxml(measures, clef="treble", fifths=0, beats=4, beat_type=4, flag
             SubElement(t, "beats").text = str(beats)
             SubElement(t, "beat-type").text = str(beat_type)
             c = SubElement(at, "clef")
-            sign, line = CLEF_XML[clef]
+            sign, line = clef_sign_line(clef)
             SubElement(c, "sign").text = sign
             SubElement(c, "line").text = str(line)
         for e in events:

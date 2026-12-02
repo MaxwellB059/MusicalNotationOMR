@@ -65,6 +65,29 @@ def test_whole_line_is_read(client, tmp_path):
     assert s["note_f1"] >= 0.5, s           # floor, not the G7 target; catches a broken line path
 
 
+CRNN_LINES = sorted((ROOT / "tests" / "fixtures" / "crnn_line").glob("*/*.semantic"))
+
+
+def test_trained_crnn_is_installed_and_used():
+    """The app must actually load the trained line reader (runs/crnn), not silently fall back."""
+    from omr import recognize as R
+    assert R.crnn_available(), "runs/crnn/best.onnx + vocab.json missing: the app would use the geometry fallback"
+
+
+@pytest.mark.parametrize("sem", CRNN_LINES, ids=lambda p: p.parent.name)
+@pytest.mark.parametrize("kind", ["clean", "camera"])
+def test_server_reads_unseen_lines_with_the_crnn(client, sem, kind):
+    """End to end through the real server: an upload of a line the model never trained on (LilyPond seed 999;
+    training used seeds 100-139) comes back as MusicXML with the right clef/key/time and notes."""
+    from omr import primus, score as sc
+    img = sem.with_suffix(".png") if kind == "clean" else sem.with_name(sem.stem + "_distorted.jpg")
+    r = post(client, img, name=img.name)
+    assert r.status_code == 200, r.text[:300]
+    s = sc.score(sc.extract(r.text), primus.parse_semantic(sem.read_text(encoding="utf-8")))
+    assert s["clef_ok"] == 1.0 and s["key_ok"] == 1.0 and s["time_ok"] == 1.0, s
+    assert s["note_f1"] >= (0.9 if kind == "clean" else 0.8), s
+
+
 def test_bad_upload_is_400(client):
     assert post(client, b"not an image").status_code == 400
 

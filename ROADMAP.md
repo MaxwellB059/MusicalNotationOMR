@@ -1,6 +1,6 @@
 # ROADMAP: where the project is right now (READ THIS FIRST)
 
-Last updated: 2026-12-01 by Elijah's Claude Code agent. **If you change the project's state, update this
+Last updated: 2026-12-02 by Elijah's Claude Code agent. **If you change the project's state, update this
 file in the same commit.** Details and gate definitions live in `PLAN.md`; training steps in
 `TRAINING_RUNBOOK.md`; tests via `python run_tests.py`.
 
@@ -13,7 +13,7 @@ beams basic; no self-taken training photos (online datasets only).
 ```
 React/Vite frontend (src/)  --POST /api/omr-->  FastAPI (omr/api.py, entry omr_server.py)
                                                   -> omr_server.recognize(img):
-   1. trained CRNN line reader   omr/recognize.py, runs/crnn/best.onnx|best.keras   (NOT TRAINED YET)
+   1. trained CRNN line reader   omr/recognize.py, runs/crnn/best.onnx (TRAINED; line-shaped images only, w >= 3h)
    2. geometry line pipeline     omr/assemble.py (staff -> symbols -> pitch rules -> MusicXML)  (works on clean renders)
    3. single-note CNN            single_note_cnn.py, runs/seven_notes  (fallback for cropped single notes)
 Optional MongoDB Atlas logging  omr/db.py (stateless if MONGODB_URI unset)
@@ -21,13 +21,13 @@ Optional MongoDB Atlas logging  omr/db.py (stateless if MONGODB_URI unset)
 Models in the legacy path (`omr_common.py`, `single_note_cnn.py`) are Max/Anagha's original work and still serve
 as the last-resort fallback. New work goes in `omr/`.
 
-## Status (2026-12-01)
+## Status (2026-12-02)
 | Area | State |
 |---|---|
 | Code on `main` | All team branches merged, including Max's `11-30-Maxwell` (val set restructured to pitch/duration folders). Anagha's branches merged earlier. |
-| Tests | `python run_tests.py` -> unit 101 pass, system 6 pass, frontend build pass. CI (`ci.yml`) runs unit+system+Docker build. |
-| Geometry line pipeline | F1 ~0.57 on generated clean lines; **F1 0.27 on clean real images, 0.09 on camera images**. Not good enough for photos. |
-| CRNN (real-image reader) | **Trains on Modal cloud GPU** (`tools/modal_train.py`, runbook "Cloud alternative"): Camera-PrIMuS + ~20k LilyPond lines (`omr/synth_lines.py`, second engraver), per-epoch resumable checkpoints, ONNX export (variable width, parity checked), PrIMuS eval. Cloud smoke run passed every stage 2026-12-01. First full launch 2026-12-01 died with the laptop session after 18/40 synth shards (steps were orchestrated locally); fixed by running all steps in one cloud function (`pipeline`). Relaunch stalled on preemptions (500-line shards restarted from zero), so **training started 2026-12-01 with the 21/40 shards done** (53,170 PrIMuS + 10,500 LilyPond lines; split train 57,284 / val 3,213 / test 3,173), app `ap-e3wkFj5e2raRJwIAdCOaNJ`; ~12 min/epoch on L4 (batch 16), best val loss 0.869 at epoch 7; results pending. That run's GPU sat ~35% busy (images re-decoded every epoch): `configs/crnn.yaml` now preloads images once and uses batch 64 for the next runs (verified on GPU smoke). Remaining shards finish separately (`modal run --detach tools/modal_train.py::synth_only`, now checkpointed every 25 lines) for the next run. **39% of Camera-PrIMuS (34,508) is dropped** by `crnn_data.tokenize` (grace notes, tuplets, fermatas, multirests...): the model never sees those symbols and val/test exclude them too, so reported scores overstate real-music accuracy -> pull with `modal volume get secundo-crnn runs/crnn runs/`. Test metrics are PrIMuS-only; synth reported separately. |
+| Tests | `python run_tests.py` -> unit 163 pass, system 13 pass (3 live checks opt-in), frontend build pass (2026-12-02, with TF installed; without TF the server tests skip). CI (`ci.yml`) runs unit+system+Docker build. |
+| Geometry line pipeline | Now the fallback behind the CRNN. F1 ~0.57 on generated clean lines; F1 0.36 clean / 0.20 camera on 500 PrIMuS test lines. |
+| CRNN (real-image reader) | **TRAINED and serving** (PR `train/crnn-model`). Modal L4 run 2026-12-01/02, app `ap-e3wkFj5e2raRJwIAdCOaNJ`: 47,833 PrIMuS + 9,451 LilyPond training lines, 30 epochs (early stop, patience 6), best val loss 0.467 at epoch 24. **Gates pass**: camera TER 0.006 (<= 0.15), camera line accuracy 0.868 (>= 0.50). Through the app path on 500 held-out test pieces (`benchmarks/primus_crnn.md`): note F1 0.996 clean / 0.987 camera, pitch 0.983 camera, exact line 0.97 / 0.90; geometry pipeline on the same lines: F1 0.36 / 0.20. Committed: `runs/crnn/best.onnx` (served via onnxruntime, parity 1.7e-5 vs Keras), `best.keras`, `vocab.json`, `metrics.json`. Fixed with it: C1/G1/other clefs were written as treble (every note at the wrong pitch on 27% of PrIMuS lines), and the scorer counted 'no key signature' as unknown instead of C major. Router (`omr/recognize.py`): CRNN only for images >= 3x wider than tall (single-note crops are <= 2.45x; on them it invented clefs) and only if it read a clef; otherwise geometry -> single-note. **Caveats**: 39% of PrIMuS (grace notes, tuplets, fermatas, multirests...) is outside the vocabulary and excluded from test; 'camera' is simulated distortion, not real phone photos; single staff line only. Cost: ~$27.7 of Modal usage, all covered by credits ($0 billed). Re-score: `modal run tools/modal_train.py::eval_only`. |
 | Frontend hosting | GitHub Pages via `.github/workflows/pages.yml` -> https://maxwellb059.github.io/MusicalNotationOMR/ . Workflow is gated off until a repo admin sets Settings -> Pages -> Source = GitHub Actions AND repo variable PAGES_ENABLED=true (Elijah is not an admin; ask Max). Build already passes. |
 | Backend hosting | **LIVE on Railway** (project `secundo`, service `api`, built from this repo's Dockerfile on `main`): https://api-production-62d7b97c.up.railway.app . `/health` -> ok, db connected. Verified 2026-12-01: single note reads A4, a generated 10-note line reads 10/10, CORS allows https://maxwellb059.github.io, job records land in Atlas. Variables `MONGODB_URI`, `ALLOWED_ORIGINS` are set in Railway (never in the repo). **Auto-deploy on push did not trigger**: after merging to `main`, re-connect the source (or redeploy from the Railway dashboard) to ship. Set Actions variable `VITE_API_URL` to the URL above when Pages is enabled. |
 | Atlas | Project `secundo` + free cluster `secundo` exist (AWS us-east-1). DB user `secundo-api` and Network Access (0.0.0.0/0) are set up; connection string lives in local `.env` and Railway variables only. Verify with `python run_tests.py --live`. Password was shared in chat once: rotate it. |
@@ -36,8 +36,8 @@ as the last-resort fallback. New work goes in `omr/`.
 
 ## Next steps, in order
 1. **Human:** Atlas DB user + Network Access + `MONGODB_URI` in `.env`; enable GitHub Pages (Actions source); decide backend host (Railway after upgrade/cleanup, or other) and set `VITE_API_URL`.
-2. **CRNN:** full Modal run in progress (Modal workspace of Elijah, Volume `secundo-crnn`). When it finishes: pull `runs/crnn`, check gates (camera TER <= 0.15, line acc >= 0.50), commit model + metrics via PR. After merge the app reads real lines with no code change. Ablation: `--synth-shards 0` trains PrIMuS-only.
-3. Re-run `tools/eval_primus.py`, update the numbers in the table above.
+2. **CRNN next:** test on real phone photos (none in the datasets yet; collect a few from teammates' own sheet music, not for training); widen the vocabulary (grace notes, tuplets, 32nds were dropped: 39% of PrIMuS) and retrain; ablation `--synth-shards 0`. Railway: redeploy `main` after merge so production serves the CRNN.
+3. Multi-staff pages: split a page into lines, run the CRNN per line (S10).
 4. Marks detector (YOLO) and page mode, only after 2.
 
 ## Rules for any agent working here

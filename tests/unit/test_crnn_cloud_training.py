@@ -75,7 +75,8 @@ def test_train_crnn_accepts_cloud_overrides():
 def test_modal_steps_are_orchestrated_in_the_cloud_not_on_the_laptop():
     """A local entrypoint's later .remote() calls die with the laptop; the pipeline must be one spawned function."""
     src = (ROOT / "tools" / "modal_train.py").read_text(encoding="utf-8")
-    local = src[src.index("@app.local_entrypoint()"):]
+    local = src[src.index("def main("):]
+    local = local[:local.find("\n@app.") if "\n@app." in local else None]    # just the main entrypoint body
     assert "pipeline.spawn(" in local
     assert "train.remote(" not in local and "make_synth" not in local
     cloud = src[src.index("def pipeline("):src.index("def print_report(")]

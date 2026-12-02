@@ -6,6 +6,8 @@ Secundo is an Optical Music Recognition (OMR) system that converts images of she
 
 The project is built in Python and combines classical image processing with a TensorFlow/Keras CNN to recognize musical symbols. A preprocessing pipeline corrects skew, normalizes layout, and prepares note images for classification. Recognized symbols are then programmatically assembled into a valid MusicXML file.
 
+Whole lines of music are read by a trained CRNN line reader (`runs/crnn/best.onnx`, trained on Camera-PrIMuS plus LilyPond-rendered lines): on 500 held-out camera-distorted test lines it gets note F1 0.987 and reads 90% of lines perfectly (`benchmarks/primus_crnn.md`). Cropped single notes still go to the original single-note CNN.
+
 Secundo includes a lightweight backend service and web interface that together provide an end-to-end pipeline from image upload to downloadable MusicXML output.
 
 Key technologies: Python, TensorFlow/Keras, OpenCV, CNNs, FastAPI, MusicXML, React/Vite

@@ -1,0 +1,71 @@
+{
+ "n": 500,
+ "split": "test",
+ "skipped_unsupported": 297,
+ "aggregate": {
+  "clean": {
+   "note_precision": 0.4367390325904981,
+   "note_recall": 0.31917272946035385,
+   "note_f1": 0.3564377259298671,
+   "pitch_acc": 0.18454090074266888,
+   "duration_acc": 0.3643421278608774,
+   "rest_recall": 0.5242,
+   "clef_ok": 0.604,
+   "key_ok": 0.466,
+   "time_ok": 0.13,
+   "exact": 0.002
+  },
+  "camera": {
+   "note_precision": 0.3015389957090662,
+   "note_recall": 0.16635726204126236,
+   "note_f1": 0.19688997874532155,
+   "pitch_acc": 0.09330991608582347,
+   "duration_acc": 0.1833081172495151,
+   "rest_recall": 0.4062666666666667,
+   "clef_ok": 0.504,
+   "key_ok": 0.268,
+   "time_ok": 0.056,
+   "exact": 0.0
+  }
+ },
+ "errors": {
+  "clean": [
+   "212002879-1_2_1: ValueError: No notes or rests found",
+   "212001073-1_2_1: ValueError: No staff found in image",
+   "220010531-1_1_1: ValueError: No notes or rests found",
+   "225000476-1_3_1: ValueError: No notes or rests found",
+   "000127884-1_1_1: ValueError: No notes or rests found",
+   "000102165-1_1_1: ValueError: No notes or rests found",
+   "200021896-1_34_1: ValueError: No notes or rests found",
+   "000111581-1_2_1: ValueError: No notes or rests found",
+   "225000810-1_1_1: ValueError: No notes or rests found",
+   "000111066-1_1_1: ValueError: No notes or rests found",
+   "000109861-2_1_1: ValueError: No notes or rests found",
+   "210000319-1_4_1: ValueError: No notes or rests found",
+   "000132607-1_1_1: ValueError: No notes or rests found",
+   "225001775-1_7_1: ValueError: No notes or rests found",
+   "000102036-3_1_2: ValueError: No notes or rests found"
+  ],
+  "camera": [
+   "000140595-1_1_1: ValueError: No notes or rests found",
+   "220034377-1_10_1: ValueError: No notes or rests found",
+   "000132435-1_1_1: ValueError: No notes or rests found",
+   "000115732-1_1_1: ValueError: No notes or rests found",
+   "190024305-1_1_1: ValueError: No notes or rests found",
+   "230006120-1_1_1: ValueError: No notes or rests found",
+   "211006972-1_2_1: ValueError: No notes or rests found",
+   "000107033-1_1_2: ValueError: No notes or rests found",
+   "000135917-1_4_1: ValueError: No notes or rests found",
+   "150202813-1_2_1: ValueError: No notes or rests found",
+   "000110928-1_1_1: ValueError: No notes or rests found",
+   "000136893-1_2_1: ValueError: No notes or rests found",
+   "220016918-1_2_1: ValueError: No notes or rests found",
+   "212002879-1_2_1: ValueError: No notes or rests found",
+   "212002685-1_1_1: ValueError: No notes or rests found"
+  ]
+ },
+ "error_counts": {
+  "clean": 26,
+  "camera": 93
+ }
+}
