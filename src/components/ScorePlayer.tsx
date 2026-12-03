@@ -1,26 +1,54 @@
-// Plays the recognized score with a sampled piano (Tone.js + Salamander samples in public/samples/piano) and moves
-// the OSMD cursor note by note, so you hear and see what was read. Tone.js is loaded on first Play.
-import { useEffect, useRef, useState } from "react";
+// Plays the recognized score on a sampled piano or violin (Tone.js + samples in public/samples/<instrument>) and moves
+// the OSMD cursor note by note, so you hear and see what was read. Tone.js and each instrument load on first use.
+import { useEffect, useState } from "react";
 import type { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
 import { Button } from "@/components/ui/button";
-import { parseMusicXml, schedule } from "@/lib/playback";
+import { lowestNote, parseMusicXml, schedule } from "@/lib/playback";
 
-// One sample every minor third; Tone.js pitch-shifts the notes in between.
-const SAMPLES = ["A1", "C2", "Ds2", "Fs2", "A2", "C3", "Ds3", "Fs3", "A3", "C4", "Ds4", "Fs4", "A4", "C5", "Ds5",
-  "Fs5", "A5", "C6", "Ds6", "Fs6", "A6", "C7"];
+// Sample files per instrument ("s" = sharp); Tone.js pitch-shifts the notes in between.
+export const INSTRUMENTS = {
+  piano: {
+    label: "Piano",
+    samples: ["A1", "C2", "Ds2", "Fs2", "A2", "C3", "Ds3", "Fs3", "A3", "C4", "Ds4", "Fs4", "A4", "C5", "Ds5", "Fs5",
+      "A5", "C6", "Ds6", "Fs6", "A6", "C7"],
+    release: 1,
+    lowestMidi: 21, // A0: the whole piano
+  },
+  violin: {
+    label: "Violin",
+    samples: ["G3", "A3", "C4", "E4", "G4", "A4", "C5", "E5", "G5", "A5", "C6", "E6", "G6", "A6", "C7"],
+    release: 0.4,
+    lowestMidi: 55, // G3, the open G string
+  },
+} as const;
+export type Instrument = keyof typeof INSTRUMENTS;
 
 type ToneModule = typeof import("tone");
-let tonePromise: Promise<{ Tone: ToneModule; piano: InstanceType<ToneModule["Sampler"]> }> | null = null;
+type Sampler = InstanceType<ToneModule["Sampler"]>;
+let tonePromise: Promise<ToneModule> | null = null;
+const samplers: Partial<Record<Instrument, Promise<Sampler>>> = {};
+const loaded: Sampler[] = [];
 
-const loadPiano = () => {
-  tonePromise ??= (async () => {
-    const Tone = await import("tone");
-    const urls = Object.fromEntries(SAMPLES.map((n) => [n.replace("s", "#"), `${n}.mp3`]));
-    const piano = new Tone.Sampler({ urls, baseUrl: `${import.meta.env.BASE_URL}samples/piano/`, release: 1 }).toDestination();
-    await Tone.loaded();
-    return { Tone, piano };
+const loadTone = () => (tonePromise ??= import("tone"));
+
+const loadInstrument = (name: Instrument) => {
+  samplers[name] ??= (async () => {
+    const Tone = await loadTone();
+    const { samples, release } = INSTRUMENTS[name];
+    const urls = Object.fromEntries(samples.map((n) => [n.replace("s", "#"), `${n}.mp3`]));
+    const sampler = await new Promise<Sampler>((resolve, reject) => {
+      const s: Sampler = new Tone.Sampler({
+        urls,
+        baseUrl: `${import.meta.env.BASE_URL}samples/${name}/`,
+        release,
+        onload: () => resolve(s),
+        onerror: reject,
+      }).toDestination();
+    });
+    loaded.push(sampler);
+    return sampler;
   })();
-  return tonePromise;
+  return samplers[name]!;
 };
 
 // Tailwind's base styles give every <img> "height: auto", which squashes OSMD's cursor image (1px tall) to a line.
@@ -38,21 +66,30 @@ interface ScorePlayerProps {
 
 export const ScorePlayer = ({ xml, osmd }: ScorePlayerProps) => {
   const [bpm, setBpm] = useState(100);
+  const [instrument, setInstrument] = useState<Instrument>("piano");
   const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
-  const timers = useRef<number[]>([]);
 
   // Everything (notes, cursor moves, the end) goes on Tone's Transport, so Stop can cancel what is still queued.
   // Scheduling straight on the audio clock could not be undone: Stop silenced the cursor but the music played on.
   const stop = () => {
-    tonePromise?.then(({ Tone, piano }) => {
+    tonePromise?.then((Tone) => {
       const transport = Tone.getTransport();
       transport.stop();
       transport.cancel(0);
-      piano.releaseAll();
+      loaded.forEach((sampler) => sampler.releaseAll());
     });
     osmd?.cursor?.hide();
     setState("idle");
   };
+
+  const lowest = (() => {
+    try {
+      return lowestNote(parseMusicXml(xml));
+    } catch {
+      return null;
+    }
+  })();
+  const belowRange = lowest !== null && lowest < INSTRUMENTS[instrument].lowestMidi;
 
   useEffect(() => stop, [xml]); // a new result stops the old one
 
@@ -64,7 +101,15 @@ export const ScorePlayer = ({ xml, osmd }: ScorePlayerProps) => {
       return;
     }
     setState("loading");
-    const { Tone, piano } = await loadPiano();
+    let Tone: ToneModule, sampler: Sampler;
+    try {
+      [Tone, sampler] = await Promise.all([loadTone(), loadInstrument(instrument)]);
+    } catch (err) {
+      console.error("could not load the instrument", err);
+      delete samplers[instrument]; // let the next Play try again
+      setState("idle");
+      return;
+    }
     await Tone.start(); // browsers only allow audio after a click
     const transport = Tone.getTransport();
     transport.stop();
@@ -74,7 +119,7 @@ export const ScorePlayer = ({ xml, osmd }: ScorePlayerProps) => {
     const plan = schedule(steps, bpm);
     for (const n of plan.notes) {
       transport.schedule((time) => {
-        piano.triggerAttackRelease(Tone.Frequency(n.midi, "midi").toNote(), n.seconds, time);
+        sampler.triggerAttackRelease(Tone.Frequency(n.midi, "midi").toNote(), n.seconds, time);
       }, n.at);
     }
     if (osmd?.cursor) {
@@ -96,8 +141,24 @@ export const ScorePlayer = ({ xml, osmd }: ScorePlayerProps) => {
   return (
     <div className="flex flex-wrap items-center gap-4" data-testid="score-player">
       <Button onClick={state === "playing" ? stop : play} disabled={state === "loading"} className="min-w-28">
-        {state === "playing" ? "■ Stop" : state === "loading" ? "Loading piano…" : "▶ Play"}
+        {state === "playing" ? "■ Stop" : state === "loading" ? `Loading ${INSTRUMENTS[instrument].label.toLowerCase()}…` : "▶ Play"}
       </Button>
+      <label className="flex items-center gap-2 text-sm text-slate-600">
+        Sound
+        <select
+          value={instrument}
+          disabled={state !== "idle"}
+          onChange={(e) => setInstrument(e.target.value as Instrument)}
+          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-800"
+          aria-label="Instrument"
+        >
+          {(Object.keys(INSTRUMENTS) as Instrument[]).map((k) => (
+            <option key={k} value={k}>
+              {INSTRUMENTS[k].label}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="flex items-center gap-2 text-sm text-slate-600">
         Tempo
         <input
@@ -112,6 +173,11 @@ export const ScorePlayer = ({ xml, osmd }: ScorePlayerProps) => {
         />
         <span className="w-16 tabular-nums">{bpm} bpm</span>
       </label>
+      {belowRange && (
+        <p className="w-full text-xs text-slate-500">
+          Some notes are below the violin's lowest note (G3) and will sound stretched; piano plays them naturally.
+        </p>
+      )}
     </div>
   );
 };

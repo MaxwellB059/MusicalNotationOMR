@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseMusicXml, schedule, sounds, stepStarts } from "./playback";
+import { lowestNote, parseMusicXml, schedule, sounds, stepStarts } from "./playback";
 
 const DIR = join(__dirname, "..", "..", "tests", "fixtures", "playback");
 const cases = readdirSync(DIR).filter((f) => f.endsWith(".musicxml"));
@@ -66,5 +66,19 @@ describe("schedule", () => {
 
   it("handles an empty score", () => {
     expect(schedule([], 100)).toEqual({ notes: [], cursorMoves: [], end: 0 });
+  });
+});
+
+describe("lowestNote", () => {
+  it("finds the lowest pitch, ignoring rests", () => {
+    const steps = parseMusicXml(readFileSync(join(DIR, "ties_dots_rests.musicxml"), "utf-8"));
+    expect(lowestNote(steps)).toBe(58); // Bb3
+  });
+  it("is below the violin's G3 for the bass-clef fixture", () => {
+    const steps = parseMusicXml(readFileSync(join(DIR, "bass_cut_time.musicxml"), "utf-8"));
+    expect(lowestNote(steps)!).toBeLessThan(55);
+  });
+  it("is null when there are only rests", () => {
+    expect(lowestNote([{ midi: null, beats: 1, tieStart: false, tieStop: false }])).toBeNull();
   });
 });

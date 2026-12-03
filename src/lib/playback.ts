@@ -93,3 +93,9 @@ export function schedule(steps: Step[], bpm: number): Plan {
     end: last < 0 ? 0 : (starts[last] + steps[last].beats) * spb,
   };
 }
+
+/** Lowest pitch in the score (MIDI number), or null if it has no notes. */
+export function lowestNote(steps: Step[]): number | null {
+  const pitches = steps.flatMap((s) => (s.midi === null ? [] : [s.midi]));
+  return pitches.length ? Math.min(...pitches) : null;
+}
