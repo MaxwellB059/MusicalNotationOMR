@@ -1,0 +1,4 @@
+Violin samples (15 of them, G3 to C7) from "tonejs-instruments" by Nicholas Brosowsky,
+https://github.com/nbrosowsky/tonejs-instruments (samples/violin, MP3). The project collected them from public-domain
+sources and edited them for consistency. Samples license: Creative Commons Attribution 3.0 (CC BY 3.0),
+https://creativecommons.org/licenses/by/3.0/ . Unmodified here. Used by the score player (src/components/ScorePlayer.tsx).
