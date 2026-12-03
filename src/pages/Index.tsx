@@ -44,7 +44,7 @@ const Index = () => {
 
   const handleConvert = async () => {
     if (!selectedFile) {
-      toast.error("Please upload a PNG sheet music file first.");
+      toast.error("Please upload a PNG or JPEG of sheet music first.");
       return;
     }
 
@@ -104,7 +104,7 @@ const Index = () => {
             </div>
             <div>
               <h1 className="text-lg font-semibold">Sheet Music Converter</h1>
-              <p className="text-xs text-slate-500">PNG to MusicXML</p>
+              <p className="text-xs text-slate-500">PNG or JPEG to MusicXML</p>
             </div>
           </div>
         </div>
@@ -152,7 +152,7 @@ const Index = () => {
                 <div className="rounded-3xl bg-white p-5 shadow-sm">
                   <h3 className="mb-1 font-semibold">Easy Upload</h3>
                   <p className="text-sm text-slate-600">
-                    Simply drag and drop your PNG sheet music files.
+                    Drag and drop a PNG or JPEG: a scan, an export or a phone photo.
                   </p>
                 </div>
                 <div className="rounded-3xl bg-white p-5 shadow-sm">

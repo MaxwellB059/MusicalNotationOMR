@@ -3,6 +3,7 @@ import { Upload, Music, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
+import { ACCEPT, FORMATS_LABEL, isSupportedImage } from "@/lib/uploads";
 
 interface FileUploadProps {
   onFileSelect: (file: File) => void;
@@ -45,13 +46,8 @@ export const FileUpload = ({ onFileSelect, selectedFile, onClear }: FileUploadPr
   );
 
   const handleFile = (file: File) => {
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please upload an image file");
-      return;
-    }
-    
-    if (!file.type.includes("png")) {
-      toast.error("Please upload a PNG file");
+    if (!isSupportedImage(file)) {
+      toast.error(`Please upload a ${FORMATS_LABEL} image of sheet music`);
       return;
     }
 
@@ -111,7 +107,7 @@ export const FileUpload = ({ onFileSelect, selectedFile, onClear }: FileUploadPr
                 Upload Sheet Music
               </h3>
               <p className="text-sm text-muted-foreground mb-4">
-                Drag and drop your PNG file here, or click to browse
+                Drag and drop a {FORMATS_LABEL} image here, or click to browse
               </p>
             </div>
             <label htmlFor="file-upload">
@@ -121,7 +117,7 @@ export const FileUpload = ({ onFileSelect, selectedFile, onClear }: FileUploadPr
               <input
                 id="file-upload"
                 type="file"
-                accept="image/png"
+                accept={ACCEPT}
                 onChange={handleFileInput}
                 className="hidden"
               />
