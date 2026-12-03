@@ -143,3 +143,41 @@ def test_no_static_dir_means_api_only(tmp_path, monkeypatch):
     assert c.get("/").status_code == 404 and c.get("/health").status_code == 200
     c2 = TestClient(api.create_app(lambda img: "<xml/>", static_dir=str(tmp_path)))   # no index.html built
     assert c2.get("/").status_code == 404
+
+
+def test_jpeg_upload_is_read_like_png():
+    """The site accepts JPEG (phone photos); the server decodes it with the same path as PNG."""
+    seen = {}
+
+    def rec(img):
+        seen["shape"] = img.shape
+        return "<x/>"
+    c = TestClient(api.create_app(rec))
+    ok, buf = cv2.imencode(".jpg", np.full((40, 80, 3), 255, np.uint8))
+    r = c.post("/api/omr", files={"file": ("photo.jpg", buf.tobytes(), "image/jpeg")})
+    assert r.status_code == 200 and seen["shape"] == (40, 80, 3)
+
+
+def test_phone_photo_rotation_tag_is_applied():
+    """Phones store photos sideways plus an EXIF rotation tag; OpenCV must apply it or every staff reads vertical."""
+    PIL = pytest.importorskip("PIL.Image")
+    import io
+    img = PIL.new("RGB", (300, 100), "white")
+    exif = PIL.Exif()
+    exif[0x0112] = 6                                   # "rotate 90 degrees clockwise to view"
+    out = io.BytesIO()
+    img.save(out, "JPEG", exif=exif.tobytes())
+    seen = {}
+
+    def rec(img):
+        seen["shape"] = img.shape
+        return "<x/>"
+    c = TestClient(api.create_app(rec))
+    assert c.post("/api/omr", files={"file": ("p.jpg", out.getvalue(), "image/jpeg")}).status_code == 200
+    assert seen["shape"][:2] == (300, 100)             # upright: 100 wide, 300 tall
+
+
+def test_unreadable_upload_is_a_clear_400():
+    c = TestClient(api.create_app(lambda img: "<x/>"))
+    r = c.post("/api/omr", files={"file": ("photo.heic", b"not really an image", "image/heic")})
+    assert r.status_code == 400
