@@ -149,6 +149,9 @@ def test_frontend_plays_the_score_with_self_hosted_samples():
         assert (ROOT / "public" / "samples" / inst / "CREDITS.txt").exists(), inst
     # each Stop releases every instrument that was loaded, not just the piano
     assert "loaded.forEach((sampler) => sampler.releaseAll())" in player
+    # phones: audio must be unlocked inside the tap, i.e. before the first await in play()
+    play = player[player.index("const play = async () => {"):]
+    assert play.index("unlockAudio(") < play.index("await ")
     assert "COPY public ./public" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
     # Tailwind's img { height: auto } squashes the OSMD cursor to 1px unless its height attribute is re-applied
     assert 'getAttribute("height")' in player and "sizeCursor(osmd)" in player
