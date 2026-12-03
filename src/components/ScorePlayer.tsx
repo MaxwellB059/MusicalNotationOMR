@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
 import { Button } from "@/components/ui/button";
 import { lowestNote, parseMusicXml, schedule } from "@/lib/playback";
+import { mayBeSilencedBySwitch, unlockAudio } from "@/lib/audioUnlock";
 
 // Sample files per instrument ("s" = sharp); Tone.js pitch-shifts the notes in between.
 export const INSTRUMENTS = {
@@ -29,7 +30,12 @@ let tonePromise: Promise<ToneModule> | null = null;
 const samplers: Partial<Record<Instrument, Promise<Sampler>>> = {};
 const loaded: Sampler[] = [];
 
-const loadTone = () => (tonePromise ??= import("tone"));
+let toneModule: ToneModule | null = null; // set once loaded, so Play can resume audio without awaiting (phones)
+const loadTone = () =>
+  (tonePromise ??= import("tone").then((m) => {
+    toneModule = m;
+    return m;
+  }));
 
 const loadInstrument = (name: Instrument) => {
   samplers[name] ??= (async () => {
@@ -93,7 +99,18 @@ export const ScorePlayer = ({ xml, osmd }: ScorePlayerProps) => {
 
   useEffect(() => stop, [xml]); // a new result stops the old one
 
+  // Load the audio engine as soon as there is a score, so the Play tap can start audio directly (iPhones need that).
+  useEffect(() => {
+    loadTone().catch(() => undefined);
+  }, []);
+
+  const silentSwitchHint =
+    typeof navigator !== "undefined" &&
+    mayBeSilencedBySwitch(navigator.userAgent, navigator as { audioSession?: unknown }, navigator.maxTouchPoints);
+
   const play = async () => {
+    // First, before any await: still inside the tap, which is the only time iPhones allow audio to start.
+    const unlocked = unlockAudio(navigator as { audioSession?: { type: string } }, toneModule);
     let steps;
     try {
       steps = parseMusicXml(xml);
@@ -110,7 +127,7 @@ export const ScorePlayer = ({ xml, osmd }: ScorePlayerProps) => {
       setState("idle");
       return;
     }
-    await Tone.start(); // browsers only allow audio after a click
+    await (unlocked ?? Tone.start()); // engine was still loading at the tap: resume now (fine on desktop/Android)
     const transport = Tone.getTransport();
     transport.stop();
     transport.cancel(0);
@@ -173,6 +190,9 @@ export const ScorePlayer = ({ xml, osmd }: ScorePlayerProps) => {
         />
         <span className="w-16 tabular-nums">{bpm} bpm</span>
       </label>
+      {silentSwitchHint && (
+        <p className="w-full text-xs text-slate-500">No sound on iPhone? Turn off silent mode (the switch on the side).</p>
+      )}
       {belowRange && (
         <p className="w-full text-xs text-slate-500">
           Some notes are below the violin's lowest note (G3) and will sound stretched; piano plays them naturally.
